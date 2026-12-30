@@ -17,12 +17,11 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-    modulePreload: { polyfill: false },
+    modulePreload: false,
     assetsInlineLimit: 0,
     rolldownOptions: {
       input: {
         site: 'frontend/site.js',
-        apps: 'frontend/apps/main.jsx',
         style: 'frontend/styles/site.css',
       },
       onwarn(warning, report) {

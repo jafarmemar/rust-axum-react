@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, NavLink, Route, Routes, Link, useLocation } from 'react-router'
 import { Counter } from '../components/Counter.jsx'
@@ -23,9 +23,12 @@ function Settings() {
     <p>Loaded from <code>/api/settings</code></p></section>
 }
 
-function Workspace({ admin }) {
-  const { pathname } = useLocation()
-  useEffect(() => {
+function Workspace({ admin, defaults }) {
+  const route = useLocation()
+  useLayoutEffect(() => {
+    // A history jump can land on this entry while a different page owns #content.
+    if (!history.state?.htmx) history.replaceState({ ...history.state, htmx: true }, '')
+    const { pathname } = route
     const page = pages[pathname] ?? { title: 'Page not found' }
     const title = page.title ? `${page.title} · ${defaults.title}` : defaults.title
     const canonical = location.origin + location.pathname
@@ -35,12 +38,9 @@ function Workspace({ admin }) {
       'og:url': canonical, ...page.properties,
     }
     applyHead({ ...defaults, ...page, title, canonical, names, properties })
-  }, [pathname])
-  const title = admin ? 'Admin' : 'Account'
+  }, [route, defaults])
   const other = admin ? 'account' : 'admin'
-  return <div className="wrap detail">
-    <div className="eyebrow">React Router · /{title.toLowerCase()}/*</div>
-    <h1>{title} workspace</h1>
+  return <>
     <nav className="tabs mb-5" aria-label="Workspace">
       <NavLink end to="/">Overview</NavLink>
       <NavLink to="/settings">Settings</NavLink>
@@ -55,16 +55,20 @@ function Workspace({ admin }) {
       </Routes>
     </div>
     <a className="text-link" href={`/${other}`}>Switch to {other} ↗</a>
-  </div>
+  </>
 }
 
-const host = document.querySelector('#app')
-const base = host.dataset.base
-const defaults = JSON.parse(host.dataset.head)
 const pages = {
   '/': {},
   '/settings': { title: 'Settings', names: { description: 'View the public product label.' } },
 }
-createRoot(host).render(<BrowserRouter basename={base}>
-  <Workspace admin={base === '/admin'} />
-</BrowserRouter>)
+
+export function mount(host) {
+  const base = host.dataset.base
+  const defaults = JSON.parse(host.closest('[data-page]').dataset.head)
+  const root = createRoot(host)
+  root.render(<BrowserRouter basename={base}>
+    <Workspace admin={base === '/admin'} defaults={defaults} />
+  </BrowserRouter>)
+  return root
+}

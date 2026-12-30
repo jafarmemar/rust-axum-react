@@ -8,7 +8,9 @@ use tokio::{net::TcpListener, signal};
 #[tokio::main(worker_threads = 4)]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt().with_target(false).init();
-    let config = Config::from_env()?;
+    let Some(config) = Config::from_env()? else {
+        return Ok(());
+    };
     let database_url = std::env::var("DATABASE_URL");
     let url = match database_url.as_deref() {
         Ok(value) => Some(value),

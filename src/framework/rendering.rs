@@ -43,6 +43,7 @@ pub trait PageTemplate: Template {
 #[derive(Template)]
 #[template(path = "layouts/site.html")]
 struct Document<'a, T: Template> {
+    version: &'static str,
     links: &'a Links,
     view: &'a View,
     section: &'a str,
@@ -63,6 +64,7 @@ impl View {
         let head_json =
             serde_json::to_string(&head).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         Document {
+            version: env!("CARGO_PKG_VERSION"),
             view: self,
             links: &site.links,
             section: meta.section,

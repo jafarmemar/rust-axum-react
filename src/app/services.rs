@@ -9,6 +9,8 @@ use std::sync::{Arc, RwLock};
 pub struct Product {
     pub slug: String,
     pub name: String,
+    #[serde(skip)]
+    pub meta_title: Option<String>,
     pub number: u32,
 }
 

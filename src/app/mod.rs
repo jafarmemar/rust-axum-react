@@ -1,4 +1,5 @@
 pub mod api;
+mod live;
 pub mod pages;
 mod repository;
 pub mod services;
@@ -20,6 +21,7 @@ pub struct App {
     pub(crate) local_origin: String,
     pub(crate) demo_writes: bool,
     pub(crate) sockets: Arc<Semaphore>,
+    pub(crate) live: live::Live,
     pub(crate) shutdown: watch::Sender<bool>,
 }
 
@@ -46,6 +48,7 @@ impl App {
             demo_writes: config.demo_writes && pool.is_none(),
             catalog: services::Catalog::new(pool),
             sockets: Arc::new(Semaphore::new(websocket::MAX_SOCKETS as usize)),
+            live: live::Live::new(),
             shutdown: watch::channel(false).0,
         })
     }

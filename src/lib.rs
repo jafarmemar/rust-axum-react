@@ -13,6 +13,8 @@ pub fn router(state: State) -> Router {
         .merge(app::pages::routes())
         .nest("/api", app::api::routes())
         .route("/ws", get(app::websocket::upgrade))
+        .route("/ws/public", get(app::websocket::upgrade))
+        .route("/ws/private", get(app::websocket::upgrade))
         .route("/assets/{name}", get(framework::assets::serve))
         .route(
             "/frontend-notices.txt",
@@ -56,8 +58,10 @@ pub async fn serve(
     tokio::pin!(server);
     tokio::select! {
         result = &mut server => return result,
-        () = stop => state.shutdown.send_replace(true),
+        () = stop => {},
+        () = state.live.publish() => {},
     };
+    state.shutdown.send_replace(true);
     tracing::info!("draining connections");
     timeout(Duration::from_secs(12), async {
         server.await?;

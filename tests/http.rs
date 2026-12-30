@@ -157,14 +157,73 @@ async fn ssr_defaults_english_template_and_persian_override() {
 }
 
 #[tokio::test]
+async fn dynamic_titles_do_not_change_headings_or_api_fields() {
+    let server = app(false);
+    for (url, heading, title) in [
+        (
+            "/blog/navigation",
+            "Following a link",
+            "How internal links work · Strata",
+        ),
+        (
+            "/products/module-42",
+            "Module 42",
+            "Module 42 specifications · Strata",
+        ),
+        ("/products/module-43", "Module 43", "Module 43 · Strata"),
+    ] {
+        let full = get(&server, url, &[]).await;
+        assert!(full.text().contains(&format!("<title>{title}</title>")));
+        assert!(
+            full.text()
+                .contains(&format!(r#"property="og:title" content="{title}""#))
+        );
+        for _ in 0..2 {
+            let fragment = get(&server, url, HX).await;
+            assert!(fragment.text().contains(&format!("<h1>{heading}</h1>")));
+            assert!(fragment.text().contains(title));
+            assert!(!fragment.text().contains("<title>"));
+        }
+    }
+    let json = get(&server, "/api/products/module-42", &[]).await.json();
+    assert!(json.get("meta_title").is_none());
+}
+
+#[tokio::test]
 async fn independent_shells_only_match_their_own_prefixes() {
     let server = app(false);
     for base in ["/admin", "/account"] {
         for rest in ["", "/", "/nested/path"] {
-            let response = get(&server, &format!("{base}{rest}"), &[]).await;
+            let path = format!("{base}{rest}");
+            let response = get(&server, &path, &[]).await;
             assert_eq!(response.0, 200);
             assert!(response.text().contains(&format!(r#"data-base="{base}""#)));
-            assert!(!response.text().contains("hx-boost"));
+            assert!(response.text().contains("<!doctype html>"));
+            assert!(
+                response
+                    .text()
+                    .contains(r#"name="robots" content="noindex""#)
+            );
+            let fragment = get(&server, &path, HX).await;
+            assert_eq!(fragment.0, 200);
+            assert!(fragment.text().contains(&format!(r#"data-base="{base}""#)));
+            assert!(
+                fragment
+                    .text()
+                    .contains(r#"data-island="workspace" hx-disable hx-history="false""#)
+            );
+            assert!(!fragment.text().contains("<head>"));
+            assert!(!fragment.text().contains("<script"));
+            let restored = get(
+                &server,
+                &path,
+                &[
+                    ("hx-request", "true"),
+                    ("hx-history-restore-request", "true"),
+                ],
+            )
+            .await;
+            assert_eq!(restored.text(), response.text());
         }
     }
     for path in [

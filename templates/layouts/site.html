@@ -7,8 +7,8 @@
   <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyRestoreAsHxRequest":false,"historyCacheSize":8,"scrollBehavior":"instant","timeout":12000}'>
   <script type="module" src="{{ links.site }}"></script>
 </head>
-<body hx-boost="true" hx-target="#content" hx-sync="#content:replace" hx-swap="innerHTML show:window:top">
-  <a class="skip" href="#content" hx-boost="false">Skip to content</a>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
   <header class="border-b border-line bg-white"><div class="wrap bar">
     {% include "components/brand.html" %}
     <nav aria-label="Main">
@@ -17,10 +17,11 @@
       <a href="/blog/on-demand" data-nav="journal">Journal</a>
       <a href="/about" data-nav="about">About</a>
     </nav>
-    <a class="workspace" href="/admin" hx-boost="false">Workspace {% include "components/arrow.html" %}</a>
+    <a class="workspace" href="/admin">Workspace {% include "components/arrow.html" %}</a>
+    <a class="workspace back-to-site" href="/">Back to site {% include "components/arrow.html" %}</a>
   </div></header>
   <div id="navigation-error" class="bg-orange-50 p-3.5 text-center text-orange-900" role="alert" hidden>Could not open this page. Check the link or try again.</div>
-  <main id="content" tabindex="-1" hx-history-elt>
+  <main id="content" tabindex="-1" hx-history-elt hx-sync="this:replace" hx-swap="innerHTML show:window:top">
 {% endif %}
     <div data-page data-head="{{ head_json }}" data-section="{{ section }}">
       {{ content|safe }}

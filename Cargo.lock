@@ -1004,11 +1004,12 @@ dependencies = [
 
 [[package]]
 name = "rust-axum-react"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "askama",
  "axum",
  "futures-util",
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
  "sqlx",

@@ -2,6 +2,8 @@
 const registry = {
   counter: () => import('./counter.jsx'),
   echo: () => import('./echo.jsx'),
+  live: () => import('./live.jsx'),
+  workspace: () => import('../apps/main.jsx'),
 }
 const mounted = new WeakMap()
 
@@ -26,7 +28,10 @@ export function mountIslands(container) {
         const { mount } = await load()
         if (host.isConnected && mounted.get(host) === handle) handle.root = mount(host)
       } catch {
-        if (mounted.get(host) === handle) host.textContent = 'Could not load this control. Reload to retry.'
+        if (mounted.get(host) === handle) {
+          host.textContent = 'Could not load this view. Reload to retry.'
+          host.setAttribute('role', 'alert')
+        }
       }
     }
     if (host.dataset.when === 'visible' && 'IntersectionObserver' in window) {

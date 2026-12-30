@@ -17,7 +17,6 @@ include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 pub struct Links {
     pub css: String,
     pub site: String,
-    pub apps: String,
     pub client: Option<String>,
 }
 
@@ -28,14 +27,12 @@ impl Links {
             Self {
                 css: format!("{base}/frontend/styles/site.css?direct"),
                 site: format!("{base}/frontend/site.js"),
-                apps: format!("{base}/frontend/apps/main.jsx"),
                 client: Some(format!("{base}/@vite/client")),
             }
         } else {
             Self {
                 css: STYLE.into(),
                 site: SITE.into(),
-                apps: APPS.into(),
                 client: None,
             }
         }

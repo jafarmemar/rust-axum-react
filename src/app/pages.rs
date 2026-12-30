@@ -3,21 +3,29 @@ use super::{
     services::{Catalog, Product},
 };
 use crate::framework::{
-    assets::Links,
     cache::Key,
-    head::{Direction, Head, ResolvedHead},
+    head::{Direction, Head},
     rendering::{Meta, PageTemplate, View, html},
 };
 use askama::Template;
 use axum::{
     Router,
     extract::{Path, State as Shared},
-    http::{StatusCode, Uri},
-    response::{Html, Redirect, Response},
+    http::{HeaderMap, StatusCode, Uri, header},
+    response::{Redirect, Response},
     routing::get,
 };
 
+use std::borrow::Cow;
+
 type Page = Result<Response, StatusCode>;
+
+fn page_title<'a>(heading: &str, custom: Option<&'a str>) -> Cow<'a, str> {
+    match custom.filter(|title| !title.trim().is_empty()) {
+        Some(title) => Cow::Borrowed(title),
+        None => Cow::Owned(format!("{heading} · Strata")),
+    }
+}
 
 pub fn routes() -> Router<State> {
     Router::new()
@@ -140,7 +148,7 @@ async fn product(Shared(app): Shared<State>, view: View, Path(slug): Path<String
         .get_or_try_init(key, || async {
             let product = Catalog::product(&slug).ok_or(StatusCode::NOT_FOUND)?;
             let settings = app.catalog.settings().await?;
-            let title = format!("{} · Strata", product.name);
+            let title = page_title(&product.name, product.meta_title.as_deref());
             let description = format!(
                 "{} from the {}. Try a React island on a server-rendered page.",
                 product.name, settings.label
@@ -183,6 +191,7 @@ async fn product(Shared(app): Shared<State>, view: View, Path(slug): Path<String
 #[template(path = "pages/article.html")]
 struct Article<'a> {
     title: &'a str,
+    meta_title: Option<&'a str>,
     summary: &'a str,
     text: &'a str,
     next: &'a str,
@@ -203,6 +212,7 @@ async fn article(Shared(app): Shared<State>, view: View, Path(slug): Path<String
     let article = match slug.as_str() {
         "on-demand" => Article {
             title: "One template, a million pages",
+            meta_title: None,
             summary: "A new record can have a public URL as soon as it exists.",
             text: "Axum extracts a slug from the request. The catalogue looks up one record and Askama writes the HTML. Try changing the module number in a product URL. Each number from 1 to 1,000,000 uses the same template, with no build step in between.",
             next: "navigation",
@@ -210,6 +220,7 @@ async fn article(Shared(app): Shared<State>, view: View, Path(slug): Path<String
         },
         "navigation" => Article {
             title: "Following a link",
+            meta_title: Some("How internal links work · Strata"),
             summary: "A regular anchor can carry two navigation experiences.",
             text: "Open a link in a new tab to receive a complete document. Follow the same link here and HTMX swaps the main region, leaving the header in place. On a product page, a small React root handles only the quantity control.",
             next: "on-demand",
@@ -217,6 +228,7 @@ async fn article(Shared(app): Shared<State>, view: View, Path(slug): Path<String
         },
         "fa" => Article {
             title: "یک قالب برای یک میلیون صفحه",
+            meta_title: None,
             summary: "به محض ثبت یک محصول می‌توان صفحهٔ آن را نمایش داد.",
             text: "وقتی کاربر صفحه‌ای را باز می‌کند، سرور شناسهٔ محصول را از نشانی می‌خواند، فقط اطلاعات همان محصول را می‌گیرد و آن را در قالب مشترک قرار می‌دهد. برای دیدن نتیجه، شمارهٔ محصول را در نشانی تغییر دهید.",
             next: "on-demand",
@@ -228,7 +240,7 @@ async fn article(Shared(app): Shared<State>, view: View, Path(slug): Path<String
         &app.site,
         Meta {
             head: Head {
-                title: Some(&format!("{} · Strata", article.title)),
+                title: Some(&page_title(article.title, article.meta_title)),
                 lang: article.persian.then_some("fa-IR"),
                 dir: article.persian.then_some(Direction::Rtl),
                 names: &[("description", article.summary)],
@@ -246,8 +258,8 @@ async fn article(Shared(app): Shared<State>, view: View, Path(slug): Path<String
 struct Live;
 impl PageTemplate for Live {}
 
-async fn live(Shared(app): Shared<State>, view: View) -> Page {
-    view.page(
+async fn live(Shared(app): Shared<State>, view: View, headers: HeaderMap) -> Page {
+    let mut response = view.page(
         &app.site,
         Meta {
             head: Head {
@@ -255,7 +267,7 @@ async fn live(Shared(app): Shared<State>, view: View) -> Page {
                 names: &[
                     (
                         "description",
-                        "Send a message through a live Axum WebSocket connection.",
+                        "Compare a shared simulated price and private quantity updates over WebSockets.",
                     ),
                     ("robots", "noindex"),
                 ],
@@ -265,7 +277,14 @@ async fn live(Shared(app): Shared<State>, view: View) -> Page {
             path: "/live",
         },
         Live,
-    )
+    )?;
+    if let Some(cookie) = app
+        .live
+        .cookie(&headers, view.origin.starts_with("https://"))?
+    {
+        response.headers_mut().insert(header::SET_COOKIE, cookie);
+    }
+    Ok(response)
 }
 
 #[derive(Template)]
@@ -301,43 +320,32 @@ async fn missing(Shared(app): Shared<State>, view: View) -> Page {
 
 #[derive(Template)]
 #[template(path = "layouts/app.html")]
-struct Shell<'a> {
-    links: &'a Links,
-    base: &'a str,
-    head: ResolvedHead<'a>,
-    head_json: String,
+struct Shell {
+    base: &'static str,
+    title: &'static str,
+}
+
+impl PageTemplate for Shell {
+    const HEAD: Head<'static> = Head {
+        names: &[("robots", "noindex"), ("description", "Strata workspace")],
+        ..Head::EMPTY
+    };
 }
 
 fn workspace(base: &'static str, title: &'static str) -> Router<State> {
     let handler = move |Shared(app): Shared<State>, view: View, uri: Uri| async move {
-        let canonical = format!("{}{}", view.origin, uri.path());
-        let title = format!("{title} · Strata");
-        let shell = Head {
-            names: &[("robots", "noindex"), ("description", "Strata workspace")],
-            ..Head::EMPTY
-        };
-        let head = ResolvedHead::resolve(
-            &canonical,
-            &[
-                app.site.defaults,
-                shell,
-                Head {
-                    title: Some(&title),
+        view.page(
+            &app.site,
+            Meta {
+                path: uri.path(),
+                section: "workspace",
+                head: Head {
+                    title: Some(&format!("{title} · Strata")),
                     ..Head::EMPTY
                 },
-            ],
-        );
-        let head_json =
-            serde_json::to_string(&head).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        Shell {
-            links: &app.site.links,
-            base,
-            head,
-            head_json,
-        }
-        .render()
-        .map(Html)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+            },
+            Shell { base, title },
+        )
     };
     Router::new()
         .route(base, get(handler))

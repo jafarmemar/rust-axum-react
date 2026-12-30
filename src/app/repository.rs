@@ -10,12 +10,14 @@ pub fn product(id: u32) -> Product {
         Product {
             slug: "example-product".into(),
             name: "Signal module".into(),
+            meta_title: None,
             number: id,
         }
     } else {
         Product {
             slug: format!("module-{id}"),
             name: format!("Module {id}"),
+            meta_title: (id == 42).then(|| "Module 42 specifications · Strata".into()),
             number: id,
         }
     }

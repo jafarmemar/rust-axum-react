@@ -1,8 +1,14 @@
-<section class="wrap detail prose">
-  <div class="eyebrow">WebSocket /ws</div>
-  <h1>Live echo</h1>
-  <p>Send a short message. Axum returns it on the same connection.</p>
-  <div class="panel" data-island="echo" hx-disable hx-history="false">
-    <noscript>Enable JavaScript to open a live connection.</noscript>
+<section class="wrap detail max-w-[980px]">
+  <div class="eyebrow"><span class="dot"></span>WebSocket demo</div>
+  <h1>Live updates</h1>
+  <p>Open this page in two tabs to share a quantity. A private window gets its own quantity. Everyone sees the same simulated price.</p>
+  <div class="mt-8 grid gap-5 md:grid-cols-2" data-island="live" hx-disable hx-history="false">
+    <noscript>Enable JavaScript to see the live data.</noscript>
   </div>
+  <details class="mt-8 rounded-xl border border-line p-5">
+    <summary class="cursor-pointer font-bold">Test a WebSocket echo <code class="ml-1">/ws</code></summary>
+    <div class="mt-4" data-island="echo" data-when="visible" hx-disable hx-history="false">
+      <noscript>Enable JavaScript to open a live connection.</noscript>
+    </div>
+  </details>
 </section>

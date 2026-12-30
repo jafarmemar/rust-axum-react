@@ -34,6 +34,8 @@ button:disabled { cursor: default; opacity: .48 }
 .skip:focus { top: 10px }
 .wrap { @apply w-[88%] max-w-[1160px] mx-auto }
 .bar { @apply flex items-center justify-between min-h-20 }
+body:has(#app) .bar :is(nav, .workspace:not(.back-to-site)),
+body:not(:has(#app)) .bar .back-to-site { display: none }
 .workspace, .bar nav, .button, .tabs, .eyebrow { @apply flex items-center }
 .bar nav, .tabs { gap: clamp(18px, 3vw, 40px); color: var(--color-muted); font-size: 15px; font-weight: 700 }
 .bar nav a, .tabs a { position: relative; padding-block: 12px }
@@ -44,6 +46,9 @@ nav a[aria-current]::after {
 }
 .workspace { gap: 13px; font-size: 14px; font-weight: 750; padding: 10px 17px; border: 1px solid #cdd9d7; border-radius: 9px }
 .workspace:hover, .button.secondary:hover { border-color: var(--color-accent); color: var(--color-accent) }
+.workspace-loading { animation: reveal .18s steps(1) }
+@keyframes reveal { from { opacity: 0 } }
+@media (scripting: none) { .workspace-loading { display: none } }
 .hero { background: linear-gradient(110deg, #fcfefd 34%, #edfaf6); border-bottom: 1px solid var(--color-line); position: relative }
 .hero::before, .module-art::before {
   content: ""; position: absolute; inset: 0;
