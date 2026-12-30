@@ -8,6 +8,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::Response,
 };
+use futures_util::SinkExt;
 use std::time::Duration;
 use tokio::{sync::watch, time::timeout};
 
@@ -51,7 +52,12 @@ async fn session(mut socket: WebSocket, mut shutdown: watch::Receiver<bool>) {
         };
         match incoming {
             Err(_) => break (close_code::AWAY, "idle timeout"),
-            Ok(None | Some(Ok(Message::Close(_)))) => return,
+            Ok(None) => return,
+            Ok(Some(Ok(Message::Close(_)))) => {
+                // Tungstenite queues the peer's close acknowledgement during recv.
+                let _ = timeout(WRITE_TIMEOUT, socket.flush()).await;
+                return;
+            }
             Ok(Some(Err(_))) => {
                 tracing::debug!("websocket read failed");
                 return;

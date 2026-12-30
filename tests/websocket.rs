@@ -37,6 +37,15 @@ async fn origin_echo_limits_and_shutdown() {
         );
     }
     let connect = || connect_async(request(Some(&format!("http://{bind}"))));
+    let (mut closing, _) = connect().await.unwrap();
+    closing.close(None).await.unwrap();
+    let acknowledgement = timeout(Duration::from_secs(2), closing.next())
+        .await
+        .unwrap();
+    assert!(
+        matches!(acknowledgement, Some(Ok(Message::Close(_)))),
+        "{acknowledgement:?}"
+    );
     let (mut client, _) = connect().await.unwrap();
     for message in [
         Message::text("hello"),

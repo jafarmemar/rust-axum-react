@@ -51,7 +51,7 @@ jobs:
           curl -fsS "$url/api/products/module-1000000" | jq -e '.number == 1000000'
           curl -fsS -H 'HX-Request: true' "$url/blog/fa" -o partial.html
           grep -q 'fa-IR' partial.html
-          ! grep -q '<html' partial.html
+          if grep -q '<html' partial.html; then exit 1; fi
           curl -fsS "$url/account/settings" | grep 'data-base="/account"'
           kill -TERM "$pid"
           wait "$pid"

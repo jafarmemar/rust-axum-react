@@ -98,7 +98,7 @@ function upgrade() {
 
 async function profile(child) {
   await memory(child.pid, 'Idle after first request')
-  for (let pass = 1; pass <= 4; pass++) {
+  for (let pass = 1; pass <= 8; pass++) {
     const sockets = await Promise.all(Array.from({ length: 128 }, upgrade))
     await memory(child.pid, `128 sockets, pass ${pass}`)
     sockets.forEach(socket => socket.destroy())

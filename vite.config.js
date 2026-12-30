@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite'
+import { resolve } from 'node:path'
+import { defineConfig, normalizePath } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import config from './config.json' with { type: 'json' }
 
@@ -9,6 +10,9 @@ export default defineConfig({
     host: '127.0.0.1',
     port: config.vitePort,
     strictPort: true,
+    watch: {
+      ignored: ['target', 'build', 'test-results', 'playwright-report'].map(dir => normalizePath(resolve(dir)) + '/**'),
+    },
     cors: { origin: `http://127.0.0.1:${config.port}` },
   },
   build: {
