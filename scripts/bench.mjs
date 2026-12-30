@@ -127,6 +127,37 @@ async function profile(child) {
   }
 }
 
+async function broadcastProfile(page) {
+  const result = await page.evaluate(async count => {
+    const sockets = Array.from({ length: count }, () => new WebSocket('/ws/public'))
+    const recipients = new Map()
+    const delivery = []
+    let timer
+    try {
+      await new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(Error('Public broadcast timeout')), 15000)
+        sockets.forEach((socket, id) => {
+          socket.onerror = () => reject(Error('Public socket failed'))
+          socket.onmessage = ({ data }) => {
+            const now = performance.now()
+            if (!recipients.has(data)) recipients.set(data, { first: now, seen: new Set() })
+            const { first, seen } = recipients.get(data)
+            seen.add(id)
+            if (seen.size === count) delivery.push(now - first)
+            // Exclude the initial connection snapshot.
+            if (delivery.length === 4) resolve()
+          }
+        })
+      })
+      return { subscribers: count, spreadMs: delivery.slice(1).map(ms => +ms.toFixed(2)) }
+    } finally {
+      clearTimeout(timer)
+      for (const socket of sockets) socket.close()
+    }
+  }, 128)
+  console.log('Public broadcast', result)
+}
+
 async function browserProfile() {
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL })
   try {
@@ -141,6 +172,7 @@ async function browserProfile() {
         .filter(entry => entry.name.endsWith('.js'))
         .map(({ encodedBodySize, decodedBodySize, transferSize }) => ({ encodedBodySize, decodedBodySize, transferSize })))
       console.log(path, js)
+      if (path === '/') await broadcastProfile(page)
     }
     const cdp = await page.context().newCDPSession(page)
     for (let i = 1; i <= 45; i++) {

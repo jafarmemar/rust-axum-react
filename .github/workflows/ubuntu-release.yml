@@ -38,6 +38,7 @@ jobs:
           cat /etc/os-release
           file "$FILE"
           chmod +x "$FILE"
+          test "$(env -i "./$FILE" --version)" = "rust-axum-react ${TAG#v}"
           env -i "./$FILE" &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -53,6 +54,32 @@ jobs:
           grep -q 'fa-IR' partial.html
           if grep -q '<html' partial.html; then exit 1; fi
           curl -fsS "$url/account/settings" | grep 'data-base="/account"'
+          curl -fsS -H 'HX-Request: true' "$url/admin/settings" -o workspace.html
+          grep -q 'data-island="workspace"' workspace.html
+          if grep -Eq '<html|<script' workspace.html; then exit 1; fi
+          curl -fsS "$url/products/module-42" | grep -q '<title>Module 42 specifications · Strata</title>'
+          curl -fsS -H 'HX-Request: true' "$url/live" -o live.html
+          grep -q 'data-island="live"' live.html
           kill -TERM "$pid"
           wait "$pid"
           trap - EXIT
+      - name: Check both port flags and runtime config
+        run: |
+          set -euo pipefail
+          probe() {
+            local port="$1"
+            shift
+            env -i "./$FILE" "$@" &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            curl -fsS --retry 4 --retry-connrefused "http://127.0.0.1:$port/about" -o about.html
+            grep -q 'About · Strata' about.html
+            kill -TERM "$pid"
+            wait "$pid"
+            trap - EXIT
+          }
+          printf '{"port":38411}\n' > config.json
+          probe 38411
+          probe 38412 -p 38412
+          probe 38413 --port 38413
+          probe 38414 --port=38414
