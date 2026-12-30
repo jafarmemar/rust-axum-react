@@ -7,8 +7,12 @@ const linux = 'x86_64-unknown-linux-musl'
 const windows = process.platform === 'win32' && process.arch === 'x64'
 const target = process.env.CARGO_TARGET_DIR ?? 'target'
 // Keep absolute Cargo registry and checkout paths out of public release binaries.
-const paths = [process.env.CARGO_HOME ?? join(homedir(), '.cargo'), process.cwd()]
-const remap = paths.map((path, i) => `--remap-path-prefix=${path}=${i ? 'app' : 'cargo'}`)
+const paths = {
+  cargo: process.env.CARGO_HOME ?? join(homedir(), '.cargo'),
+  rustup: process.env.RUSTUP_HOME ?? join(homedir(), '.rustup'),
+  app: process.cwd(),
+}
+const remap = Object.entries(paths).map(([name, path]) => `--remap-path-prefix=${path}=${name}`)
 const release = ['build', '--locked', '--release', '--config', `target.'cfg(all())'.rustflags=${JSON.stringify(remap)}`]
 const cargo = args => execFileSync('cargo', args, { stdio: 'inherit' })
 

@@ -1,0 +1,314 @@
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{HeaderMap, Request, StatusCode},
+};
+use rust_axum_react::{app::App, framework::config::Config, router};
+use tower::ServiceExt;
+
+fn app(demo_writes: bool) -> Router {
+    router(App::new(
+        Config {
+            bind: "127.0.0.1:3100".parse().unwrap(),
+            vite: None,
+            demo_writes,
+        },
+        None,
+    ))
+}
+
+struct Reply(StatusCode, HeaderMap, Vec<u8>);
+impl Reply {
+    fn text(&self) -> &str {
+        std::str::from_utf8(&self.2).unwrap()
+    }
+    fn json(&self) -> serde_json::Value {
+        serde_json::from_slice(&self.2).unwrap()
+    }
+}
+
+async fn send(
+    app: &Router,
+    path: &str,
+    method: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> Reply {
+    let mut builder = Request::builder().method(method).uri(path);
+    for &(key, value) in headers {
+        builder = builder.header(key, value);
+    }
+    let mut req = builder.body(Body::from(body.to_owned())).unwrap();
+    req.headers_mut()
+        .entry("host")
+        .or_insert("127.0.0.1:3100".parse().unwrap());
+    let (parts, body) = app.clone().oneshot(req).await.unwrap().into_parts();
+    Reply(
+        parts.status,
+        parts.headers,
+        to_bytes(body, 1024 * 1024).await.unwrap().to_vec(),
+    )
+}
+
+async fn get(app: &Router, path: &str, headers: &[(&str, &str)]) -> Reply {
+    send(app, path, "GET", headers, "").await
+}
+const HX: &[(&str, &str)] = &[("hx-request", "true")];
+const PRODUCT: &str = "/products/module-1000000";
+
+#[tokio::test]
+async fn dynamic_full_fragment_and_history_are_separate() {
+    let server = app(false);
+    let full = get(&server, PRODUCT, &[]).await;
+    assert_eq!(full.0, 200);
+    assert_eq!(full.1["x-cache"], "MISS");
+    assert_eq!(full.1["cache-control"], "no-store");
+    assert!(full.1["vary"].to_str().unwrap().contains("HX-Request"));
+    assert!(
+        full.1["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .contains("frame-ancestors 'none'")
+    );
+    assert!(
+        !full.1["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .contains("unsafe-eval")
+    );
+    assert!(
+        full.text()
+            .contains("<title>Module 1000000 · Strata</title>")
+    );
+    assert!(
+        full.text()
+            .contains("http://127.0.0.1:3100/products/module-1000000")
+    );
+    let fragment = get(&server, PRODUCT, HX).await;
+    assert_eq!(fragment.1["x-cache"], "MISS");
+    assert!(!fragment.text().contains("<html"));
+    assert!(fragment.text().contains("<h1>Module 1000000</h1>"));
+    assert_eq!(get(&server, PRODUCT, HX).await.1["x-cache"], "HIT");
+    let restored = get(
+        &server,
+        PRODUCT,
+        &[
+            ("hx-request", "true"),
+            ("hx-history-restore-request", "true"),
+        ],
+    )
+    .await;
+    assert_eq!(restored.1["x-cache"], "HIT");
+    assert_eq!(restored.2, full.2);
+    let proxy = get(
+        &server,
+        PRODUCT,
+        &[("host", "site.example"), ("x-forwarded-proto", "https")],
+    )
+    .await;
+    assert_eq!(proxy.1["x-cache"], "MISS");
+    assert!(
+        proxy
+            .text()
+            .contains("https://site.example/products/module-1000000")
+    );
+    assert!(!proxy.text().contains("127.0.0.1:3100"));
+    assert_eq!(
+        get(&server, PRODUCT, &[("host", "evil@example.com")])
+            .await
+            .0,
+        400
+    );
+    assert_eq!(get(&app(false), PRODUCT, &[]).await.1["x-cache"], "MISS");
+}
+
+#[tokio::test]
+async fn ssr_defaults_english_template_and_persian_override() {
+    let server = app(false);
+    let home = get(&server, "/", &[]).await;
+    assert!(home.text().contains("<html>"));
+    assert!(home.text().contains("<title>Strata</title>"));
+    assert!(!home.1.contains_key("x-cache"));
+    assert!(!home.text().contains("jsx-runtime"));
+    let english = get(&server, "/blog/navigation", &[]).await;
+    assert!(english.text().contains(r#"<html lang="en-US" dir="ltr">"#));
+    let fa = get(&server, "/blog/fa", &[]).await;
+    assert!(fa.text().contains(r#"<html lang="fa-IR" dir="rtl">"#));
+    assert!(
+        fa.text()
+            .contains(r#"property="og:type" content="article""#)
+    );
+    assert!(fa.text().contains("یک قالب برای یک میلیون صفحه"));
+    let live = get(&server, "/live", &[]).await;
+    assert!(live.text().contains(r#"name="robots" content="noindex""#));
+    assert_eq!(get(&server, "/blog", &[]).await.0, 308);
+    for url in [
+        "/blog/unknown",
+        "/products/module-1000001",
+        "/products/module-01",
+        "/404",
+    ] {
+        let missing = get(&server, url, &[]).await;
+        assert_eq!(missing.0, 404);
+        assert!(missing.text().contains("Page not found"));
+        assert!(!missing.1.contains_key("x-cache"));
+        assert_eq!(missing.1["x-robots-tag"], "noindex");
+    }
+}
+
+#[tokio::test]
+async fn independent_shells_only_match_their_own_prefixes() {
+    let server = app(false);
+    for base in ["/admin", "/account"] {
+        for rest in ["", "/", "/nested/path"] {
+            let response = get(&server, &format!("{base}{rest}"), &[]).await;
+            assert_eq!(response.0, 200);
+            assert!(response.text().contains(&format!(r#"data-base="{base}""#)));
+            assert!(!response.text().contains("hx-boost"));
+        }
+    }
+    for path in [
+        "/administrator",
+        "/ws/test",
+        "/assets/bad.png",
+        "/api/unknown",
+        "/api",
+    ] {
+        let r = get(&server, path, &[]).await;
+        assert_eq!(r.0, 404);
+        assert!(!r.text().contains("data-base"));
+    }
+    assert_eq!(get(&server, "/ws", &[]).await.0, 400);
+}
+
+#[tokio::test]
+async fn json_pagination_errors_and_limits() {
+    let server = app(false);
+    let response = get(&server, "/api/products?offset=999999&limit=5", &[]).await;
+    assert_eq!(response.0, 200);
+    assert_eq!(response.json().as_array().unwrap().len(), 2);
+    assert_eq!(response.json()[1]["number"], 1000000);
+    assert_eq!(
+        get(&server, "/api/products/module-1000000", &[])
+            .await
+            .json(),
+        response.json()[1]
+    );
+    assert!(!response.1.contains_key("x-cache"));
+    for (url, method, status) in [
+        ("/api/products?limit=0", "GET", 400),
+        ("/api/products?offset=-1", "GET", 400),
+        ("/api/products?limit=51", "GET", 400),
+        ("/api/unknown", "GET", 404),
+        ("/api/products", "POST", 405),
+        ("/api/products/bad", "GET", 404),
+        ("/api/settings", "PUT", 415),
+    ] {
+        let r = send(&server, url, method, &[], "").await;
+        assert_eq!(r.0, status);
+        assert_eq!(r.1["content-type"], "application/json");
+        assert_eq!(r.json()["status"], status);
+        assert_eq!(r.1["cache-control"], "no-store");
+        if status == 405 {
+            assert!(r.1.contains_key("allow"));
+        }
+    }
+    let too_large = send(
+        &server,
+        "/api/settings",
+        "PUT",
+        &[
+            ("content-length", "20000"),
+            ("content-type", "application/json"),
+        ],
+        &"x".repeat(20000),
+    )
+    .await;
+    assert_eq!(too_large.0, 413);
+    assert_eq!(too_large.json()["status"], 413);
+}
+
+async fn update(server: &Router, origin: &str, label: &str) -> Reply {
+    let body = serde_json::json!({"label": label}).to_string();
+    send(
+        server,
+        "/api/settings",
+        "PUT",
+        &[("content-type", "application/json"), ("origin", origin)],
+        &body,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn settings_write_validates_origin_then_invalidates_all_public_representations() {
+    let origin = "http://127.0.0.1:3100";
+    let url = "/api/settings";
+    assert_eq!(update(&app(false), origin, "Off").await.0, 404);
+    let server = app(true);
+    for (path, headers) in [(url, &[][..]), (PRODUCT, &[][..]), (PRODUCT, HX)] {
+        assert_eq!(get(&server, path, headers).await.1["x-cache"], "MISS");
+        assert_eq!(get(&server, path, headers).await.1["x-cache"], "HIT");
+    }
+    assert_eq!(
+        update(&server, "https://other.example", "Denied").await.0,
+        403
+    );
+    assert_eq!(update(&server, origin, "  ").await.0, 422);
+    assert_eq!(get(&server, url, &[]).await.1["x-cache"], "HIT");
+    let label = r#"<script>alert("x")</script>"#;
+    assert_eq!(update(&server, origin, label).await.0, 204);
+    let changed = get(&server, url, &[]).await;
+    assert_eq!(changed.1["x-cache"], "MISS");
+    assert_eq!(changed.json()["label"], label);
+    for headers in [&[][..], HX] {
+        let r = get(&server, PRODUCT, headers).await;
+        assert_eq!(r.1["x-cache"], "MISS");
+        assert!(!r.text().contains("<script>alert"));
+        assert!(r.text().contains("alert("));
+        assert_eq!(get(&server, PRODUCT, headers).await.1["x-cache"], "HIT");
+    }
+}
+
+#[tokio::test]
+async fn hashed_assets_support_compression_and_validation() {
+    let server = app(false);
+    let home = get(&server, "/", &[]).await;
+    for (start, mime) in [
+        (r#"<script type="module" src=""#, "text/javascript"),
+        (r#"<link rel="stylesheet" href=""#, "text/css"),
+    ] {
+        let url = home
+            .text()
+            .split_once(start)
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap();
+        assert!(url.starts_with("/assets/"));
+        let asset = get(&server, url, &[("accept-encoding", "br, gzip")]).await;
+        assert_eq!(asset.0, 200);
+        assert!(asset.1["content-type"].to_str().unwrap().starts_with(mime));
+        assert!(
+            asset.1["cache-control"]
+                .to_str()
+                .unwrap()
+                .contains("immutable")
+        );
+        assert_eq!(asset.1["vary"], "Accept-Encoding");
+        assert_eq!(asset.1["content-encoding"], "gzip");
+        assert_eq!(&asset.2[..2], &[0x1f, 0x8b]);
+        let raw = get(&server, url, &[("accept-encoding", "gzip;q=0, *")]).await;
+        assert!(!raw.1.contains_key("content-encoding"));
+        assert!(raw.2.len() > asset.2.len());
+        let again = get(
+            &server,
+            url,
+            &[("if-none-match", asset.1["etag"].to_str().unwrap())],
+        )
+        .await;
+        assert_eq!(again.0, 304);
+        assert!(again.2.is_empty());
+    }
+}

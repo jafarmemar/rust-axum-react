@@ -1,0 +1,58 @@
+name: Verify Ubuntu release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      FILE: rust-axum-react-x86_64
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Fetch and verify the published asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILE"
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name == "rust-axum-react-x86_64") | .digest')
+          echo "${digest#sha256:}  $FILE" | sha256sum --check
+          port=$(gh api "repos/$GITHUB_REPOSITORY/contents/config.json?ref=$TAG" --jq .content | base64 -d | jq -er '.port | numbers')
+          echo "PORT=$port" >> "$GITHUB_ENV"
+      - name: Start the single binary, check HTTP and stop with SIGTERM
+        run: |
+          set -euo pipefail
+          uname -m
+          cat /etc/os-release
+          file "$FILE"
+          chmod +x "$FILE"
+          env -i "./$FILE" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          url="http://127.0.0.1:$PORT"
+          curl -fsS --retry 5 --retry-connrefused "$url/" -o home.html
+          grep -q '<title>Strata</title>' home.html
+          asset=$(sed -n 's|.*src="\(/assets/site-.*\.js\)".*|\1|p' home.html)
+          test -n "$asset"
+          curl -fsS --compressed "$url$asset" -o site.js
+          test -s site.js
+          curl -fsS "$url/api/products/module-1000000" | jq -e '.number == 1000000'
+          curl -fsS -H 'HX-Request: true' "$url/blog/fa" -o partial.html
+          grep -q 'fa-IR' partial.html
+          ! grep -q '<html' partial.html
+          curl -fsS "$url/account/settings" | grep 'data-base="/account"'
+          kill -TERM "$pid"
+          wait "$pid"
+          trap - EXIT
