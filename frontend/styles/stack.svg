@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 430" fill="none">
+  <defs>
+    <linearGradient id="top" x1="0" x2=".8" y1="0" y2="1">
+      <stop stop-color="#b2ffe6"/><stop offset=".48" stop-color="#70eac7"/><stop offset="1" stop-color="#19c9a0"/>
+    </linearGradient>
+    <linearGradient id="rim"><stop stop-color="#26c99f"/><stop offset=".49" stop-color="#12ad91"/><stop offset=".52" stop-color="#00836f"/><stop offset="1" stop-color="#00b693"/></linearGradient>
+    <linearGradient id="paper" x2=".6" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#f8fffd"/><stop offset="1" stop-color="#e6f4f3"/></linearGradient>
+    <linearGradient id="edge"><stop stop-color="#e4efed"/><stop offset=".48" stop-color="#c5dad8"/><stop offset=".53" stop-color="#94b7b6"/><stop offset="1" stop-color="#d7ece6"/></linearGradient>
+    <linearGradient id="ink" x2=".5" y2="1"><stop stop-color="#4c666a"/><stop offset="1" stop-color="#193337"/></linearGradient>
+    <linearGradient id="dark"><stop stop-color="#163439"/><stop offset=".49" stop-color="#25464b"/><stop offset=".52" stop-color="#0b2327"/><stop offset="1" stop-color="#152e34"/></linearGradient>
+    <filter id="shadow" x="-35%" y="-50%" width="170%" height="220%"><feGaussianBlur stdDeviation="11"/></filter>
+    <pattern id="grid" width="48" height="24" patternUnits="userSpaceOnUse"><path d="M0 12 24 0l24 12-24 12Z" stroke="#fff" stroke-opacity=".38" stroke-width=".8"/></pattern>
+    <path id="face" d="M104 101 246 30Q260 23 274 30L416 101Q432 109 416 117L274 188Q260 195 246 188L104 117Q88 109 104 101Z"/>
+    <path id="side" d="M96 109v19q0 4 8 8l142 71q14 7 28 0l142-71q8-4 8-8v-19L260 190Z"/>
+    <g id="pin"><circle r="5" fill="#fff" stroke="#3d7370"/><circle r="2" fill="#008672"/></g>
+    <path id="cross" d="M-5 0H5M0-5V5"/>
+  </defs>
+  <g stroke="#78b8ae" stroke-width="1">
+    <g opacity=".6"><use href="#cross" x="85" y="44"/><use href="#cross" x="458" y="31"/><use href="#cross" x="530" y="338"/><use href="#cross" x="53" y="366"/></g>
+    <path opacity=".6" stroke-dasharray="4 5" d="M22 265 307 408M45 338 460 130M50 145 296 22M496 280 232 412M250 13 448 112"/>
+    <path d="m105 241-62-31v-29l-20-10M140 336l-47 23v24l-23 11m299-54 44 22v18l22 11M394 94l22-11V65l28-14"/>
+    <use href="#pin" x="23" y="171"/><use href="#pin" x="70" y="394"/><use href="#pin" x="435" y="391"/><use href="#pin" x="444" y="51"/>
+  </g>
+  <g transform="translate(0 177)">
+    <use href="#face" y="43" fill="#1e5d55" opacity=".23" filter="url(#shadow)"/>
+    <use href="#side" fill="url(#dark)" stroke="#0a2226"/>
+    <use href="#face" fill="url(#ink)" stroke="#0d292b"/>
+    <use href="#face" fill="url(#grid)" opacity=".34"/>
+    <path d="m101 114 146 73q13 7 26 0l146-73" stroke="#90b3b0"/>
+    <path d="m118 137 9 4m8 4 9 4m8 4 9 4" stroke="#64ffd2" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g stroke="#5baca4" stroke-dasharray="4 4">
+    <path d="M116 101v186M404 101v186M260 164v200M177 144v175M344 144v175"/>
+  </g>
+  <g transform="translate(0 89)">
+    <use href="#face" y="45" fill="#061e23" opacity=".26" filter="url(#shadow)"/>
+    <use href="#side" fill="url(#edge)" stroke="#7ea7a4"/>
+    <use href="#face" fill="url(#paper)" stroke="#7ea7a4"/>
+    <path stroke="#72b4a9" d="M127 115 260 48l133 67M164 131l85 42m21-1 82-41" stroke-dasharray="3 4"/>
+    <path d="m118 137 9 4m8 4 9 4m8 4 9 4" stroke="#429e91" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <use href="#face" y="48" fill="#0b7561" opacity=".25" filter="url(#shadow)"/>
+  <use href="#side" fill="url(#rim)" stroke="#008a75"/>
+  <use href="#face" fill="url(#top)" stroke="#00987e"/>
+  <use href="#face" fill="url(#grid)"/>
+  <path d="m101 114 146 73q13 7 26 0l146-73" stroke="#adfce1" stroke-width="2"/>
+  <g fill="#093f3c" transform="translate(260 110) scale(1 .55) rotate(-30)">
+    <path d="m-26-35-46 35 46 35 9-11L-48 0l31-24ZM26-35 72 0 26 35l-9-11L48 0 17-24ZM10-46h15L-10 46h-15Z"/>
+  </g>
+  <g stroke="#4e8d86">
+    <path d="m362 101 57-29h47m-98 116 62-30h36m-101 121 63-32h38"/>
+    <use href="#pin" x="362" y="101"/><use href="#pin" x="368" y="188"/><use href="#pin" x="365" y="279"/>
+  </g>
+  <g fill="#355552" font-family="monospace" font-size="15" font-weight="600">
+    <text x="475" y="77">React</text><text x="475" y="163">HTMX</text><text x="475" y="252">Axum</text>
+  </g>
+</svg>

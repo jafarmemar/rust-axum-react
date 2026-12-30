@@ -1,0 +1,32 @@
+{
+  "name": "rust-axum-react",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "dev": "node scripts/run.mjs dev",
+    "start": "node scripts/run.mjs start",
+    "lint": "node scripts/run.mjs lint",
+    "build:frontend": "node scripts/run.mjs build:frontend",
+    "build": "node scripts/run.mjs build",
+    "test": "node scripts/run.mjs test",
+    "bench": "node scripts/run.mjs bench"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "6.0.0",
+    "htmx.org": "2.0.11",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "oxlint": "1.100.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.6"
+  }
+}

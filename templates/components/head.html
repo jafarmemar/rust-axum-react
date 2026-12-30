@@ -1,0 +1,6 @@
+<meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="license" href="/frontend-notices.txt">
+  <link rel="stylesheet" href="{{ links.css }}">
+  {% if let Some(client) = links.client %}<script type="module" src="{{ client }}"></script>{% endif %}

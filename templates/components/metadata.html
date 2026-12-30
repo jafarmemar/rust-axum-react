@@ -1,0 +1,8 @@
+<title>{{ head.title }}</title>
+  <link rel="canonical" href="{{ head.canonical }}">
+  {% for (key, value) in head.names %}
+  <meta name="{{ key }}" content="{{ value }}" data-managed>
+  {% endfor %}
+  {% for (key, value) in head.properties %}
+  <meta property="{{ key }}" content="{{ value }}" data-managed>
+  {% endfor %}

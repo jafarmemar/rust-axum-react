@@ -1,0 +1,16 @@
+<article class="wrap detail prose">
+  <div class="eyebrow">{% if persian %}یادداشت‌های معماری{% else %}Journal / Architecture{% endif %}</div>
+  <h1>{{ title }}</h1>
+  <p class="lead">{{ summary }}</p>
+  <p>{{ text }}</p>
+  {% if persian %}
+    <p><a href="/products/module-1000000">مشاهدهٔ صفحهٔ محصول</a></p>
+    <a class="text-link" href="/blog/{{ next }}" lang="en-US" dir="ltr">English version →</a>
+  {% else %}
+    <p><a href="/products/module-1000000">Explore a product page</a></p>
+    <div class="flex items-center justify-between">
+      <a class="text-link" href="/blog/{{ next }}">Next article →</a>
+      <a class="text-link" href="/blog/fa" lang="fa-IR" dir="rtl">مقالهٔ فارسی</a>
+    </div>
+  {% endif %}
+</article>

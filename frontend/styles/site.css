@@ -1,0 +1,133 @@
+@import "tailwindcss" source(none);
+@source "../../templates";
+@source "../**/*.{js,jsx}";
+
+@theme {
+  --font-sans: Manrope, system-ui, sans-serif;
+  --color-ink: #12282c;
+  --color-accent: #007f69;
+  --color-line: #dce5e4;
+  --color-muted: #526669;
+  --color-mint: #ebfaf6;
+}
+
+@font-face {
+  font-family: Manrope;
+  src: url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@layer base {
+body { @apply flex min-h-screen flex-col font-sans text-ink antialiased; line-height: normal }
+main { @apply flex-1 outline-none }
+h1, h2, h3, .brand { letter-spacing: -.045em; line-height: 1.15 }
+p { @apply font-medium text-muted leading-[1.7] }
+button { cursor: pointer }
+button:disabled { cursor: default; opacity: .48 }
+:focus-visible { outline: 3px solid #009a80; outline-offset: 4px }
+:root:lang(fa) { font-family: Tahoma, sans-serif }
+:root:lang(fa) :is(h1, h2, h3, .eyebrow) { letter-spacing: normal; line-height: 1.55 }
+}
+@layer components {
+.skip { position: fixed; top: -50px; left: 10px; background: white; z-index: 3; padding: 10px }
+.skip:focus { top: 10px }
+.wrap { @apply w-[88%] max-w-[1160px] mx-auto }
+.bar { @apply flex items-center justify-between min-h-20 }
+.workspace, .bar nav, .button, .tabs, .eyebrow { @apply flex items-center }
+.bar nav, .tabs { gap: clamp(18px, 3vw, 40px); color: var(--color-muted); font-size: 15px; font-weight: 700 }
+.bar nav a, .tabs a { position: relative; padding-block: 12px }
+nav a:hover, nav a[aria-current] { color: var(--color-accent) }
+nav a[aria-current]::after {
+  content: ""; height: 2px; position: absolute; inset: auto 0 2px;
+  background: #00a485; border-radius: 2px;
+}
+.workspace { gap: 13px; font-size: 14px; font-weight: 750; padding: 10px 17px; border: 1px solid #cdd9d7; border-radius: 9px }
+.workspace:hover, .button.secondary:hover { border-color: var(--color-accent); color: var(--color-accent) }
+.hero { background: linear-gradient(110deg, #fcfefd 34%, #edfaf6); border-bottom: 1px solid var(--color-line); position: relative }
+.hero::before, .module-art::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle, #97c8bb 1px, transparent 1.2px) center / 20px 20px;
+  mask-image: linear-gradient(90deg, transparent 36%, #0009 73%); pointer-events: none;
+}
+.hero .wrap { display: grid; grid-template-columns: 53% 47%; align-items: center; position: relative; min-height: clamp(475px, 39vw, 554px) }
+.intro { padding-block: 62px }
+.eyebrow { gap: 11px; font: 600 12px/1.6 ui-monospace, Consolas, monospace; color: var(--color-accent); letter-spacing: .12em; text-transform: uppercase }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #00aa86; box-shadow: 0 0 0 4px #dbf6ed; margin-left: 4px }
+h1 { font-size: clamp(42px, 5vw, 66px); font-weight: 800; letter-spacing: -.057em; margin: 20px 0 }
+.hero h1 { font-size: clamp(42px, 5.2vw, 69px); line-height: 1.1 }
+.hero h1 span { color: #008971 }
+.intro p { max-width: 500px; font-size: clamp(16px, 1.45vw, 19px); line-height: 1.65 }
+.button {
+  display: inline-flex; gap: 14px; justify-content: center; border: 1px solid transparent;
+  font-weight: 750; border-radius: 9px; background: #102b2e; color: white; font-size: 15px;
+  padding: 14px 21px; transition: background .15s, border-color .15s;
+}
+.button:hover { background: #006d5b }
+.button.secondary { background: #fff; color: inherit; border-color: #cdd9d7; gap: 10px }
+.diagram { background: url('./stack.svg') center / contain no-repeat; aspect-ratio: 560 / 430; width: 100% }
+.explorer { padding: 45px 0 64px }
+h2 { font-size: clamp(25px, 2.2vw, 30px); font-weight: 800 }
+.card, .panel {
+  @apply block rounded-[15px] border border-line p-6 bg-white shadow-[0_3px_6px_#173a3905];
+}
+.card { transition: transform .18s, box-shadow .18s, border-color .18s }
+.card:hover { border-color: #8abbb0; transform: translateY(-3px); box-shadow: 0 9px 22px #193b3510 }
+.card-top { @apply flex justify-between items-center text-[#687c7e] }
+.card:hover .card-top > svg { color: var(--color-accent) }
+.icon { width: 43px; height: 43px; display: grid; place-items: center; border-radius: 11px; background: #ddf8ee; color: #008267 }
+.blue .icon { color: #346ad3; background: #e9f1ff }
+.violet .icon { color: #8251c9; background: #f2ecff }
+.amber .icon { color: #c56921; background: #fff0df }
+h3 { font-size: 19px; font-weight: 800; margin: 22px 0 8px; letter-spacing: -.03em }
+code { color: var(--color-muted); font: 14px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
+.detail { padding-block: clamp(46px, 7vw, 90px) }
+.detail p { font-size: 18px; margin-block: 16px; max-width: 66ch }
+.prose { max-width: 750px }
+.prose h2 { margin-top: 36px }
+.prose .lead { font-size: 24px; color: var(--color-accent) }
+.detail p a, .text-link { font-weight: 750; color: var(--color-accent) }
+.detail p a:hover, .text-link:hover { text-decoration: underline }
+.text-link { display: inline-block; margin-block: 20px }
+.product { display: grid; grid-template-columns: 45% 1fr; gap: 7%; align-items: center; margin: 26px 0 }
+.module-art { display: block; background: #ebfaf6 url('./stack.svg') center / contain no-repeat; position: relative; border-radius: 12px; aspect-ratio: 1.4 }
+.module-art::before { mask-image: none; opacity: .4 }
+.tone-1 { filter: hue-rotate(45deg) }
+.tone-2 { filter: hue-rotate(105deg) }
+.tone-3 { filter: hue-rotate(190deg) }
+.tone-4 { filter: hue-rotate(235deg) }
+.tone-5 { filter: hue-rotate(285deg) }
+[data-island=counter] { min-height: 50px; margin-top: 26px }
+.panel { @apply my-6 p-[clamp(20px,4vw,44px)] }
+#content[aria-busy]::before { content: ""; position: fixed; inset: 0 0 auto; height: 3px; z-index: 4; background: var(--color-accent); animation: progress 1s ease-in-out infinite }
+@keyframes progress { from { transform: translateX(-100%) } to { transform: translateX(100%) } }
+@media (max-width: 980px) {
+  .button { font-size: 14px; padding: 13px 15px; gap: 8px }
+  .hero .wrap { grid-template-columns: 55% 45%; min-height: 425px }
+  .intro { padding-block: 48px }
+}
+@media (max-width: 760px) {
+  .bar { flex-wrap: wrap; padding: 14px 0; gap: 12px }
+  .bar nav { order: 3; width: 100%; justify-content: space-between; font-size: 14px; gap: 8px }
+  .bar nav a { padding-block: 8px }
+  .brand { font-size: 23px }
+  .workspace { padding: 9px 12px; font-size: 13px }
+  .hero .wrap, .product { grid-template-columns: 1fr; gap: 0 }
+  .intro { padding: 44px 0 14px }
+  .hero h1 { font-size: clamp(30px, 9.6vw, 58px) }
+  .hero::before { mask-image: linear-gradient(transparent 45%, #0008) }
+  .diagram { width: min(100%, 410px); margin: 0 auto 15px }
+  .actions .button { font-size: 13px; padding: 12px; gap: 6px }
+  .explorer { padding: 32px 0 42px }
+  .card { padding: 16px }
+  h3 { font-size: 16px; margin-top: 18px }
+  .card code { font-size: 12px }
+  .product .module-art { margin-bottom: 34px }
+}
+@media (max-width: 380px) {
+  .actions .button { width: 100% }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important }
+}
+}
