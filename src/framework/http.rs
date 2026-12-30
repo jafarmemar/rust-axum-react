@@ -1,4 +1,9 @@
+use super::{
+    head::Head,
+    rendering::{Meta, PageTemplate, Site, View},
+};
 use crate::app::State;
+use askama::Template;
 use axum::{
     Json,
     extract::{MatchedPath, Request, State as Shared},
@@ -53,11 +58,88 @@ pub fn same_origin(headers: &HeaderMap) -> bool {
         (Some(origin), None, Ok(expected)) if origin.as_bytes() == expected.as_bytes())
 }
 
+#[derive(Template)]
+#[template(path = "pages/missing.html")]
+struct ErrorPage {
+    code: u16,
+    reason: &'static str,
+    message: &'static str,
+}
+
+impl PageTemplate for ErrorPage {
+    const HEAD: Head<'static> = Head {
+        names: &[
+            ("robots", "noindex"),
+            ("description", "The requested page is unavailable."),
+        ],
+        ..Head::EMPTY
+    };
+}
+
+fn html_error(site: &Site, view: View, status: StatusCode) -> Response {
+    let reason = if status == StatusCode::NOT_FOUND {
+        "Page not found"
+    } else {
+        status.canonical_reason().unwrap_or("Request failed")
+    };
+    let message = match status.as_u16() {
+        400 => "Check the address and request parameters.",
+        401 => "Please sign in to continue.",
+        403 => "You do not have access to this page.",
+        404 => "This address does not match an available page.",
+        405 => "This request method is unavailable for this address.",
+        413 => "The request exceeds the allowed size.",
+        416 => "The requested file range is unavailable.",
+        429 | 503 => "Please try again later.",
+        _ => "The request could not be completed.",
+    };
+    let title = format!("{reason} · Strata");
+    let mut response = view
+        .page(
+            site,
+            Meta {
+                section: "error",
+                path: &format!("/{}", status.as_u16()),
+                head: Head {
+                    title: Some(&title),
+                    ..Head::EMPTY
+                },
+            },
+            ErrorPage {
+                code: status.as_u16(),
+                reason,
+                message,
+            },
+        )
+        .unwrap_or_else(|_| status.into_response());
+    response
+        .headers_mut()
+        .insert("x-html-error", HeaderValue::from_static("true"));
+    response
+}
+
 pub async fn policy(Shared(app): Shared<State>, req: Request, next: Next) -> Response {
     let start = Instant::now();
     let route = req.extensions().get::<MatchedPath>().cloned();
     let path = req.uri().path();
     let api = path == "/api" || path.starts_with("/api/");
+    let html = !api
+        && !matches!(
+            path.split('/').nth(1),
+            Some("ws" | "assets" | "images" | "favicon.svg" | "frontend-notices.txt")
+        );
+    let context = html.then(|| {
+        let headers = req.headers();
+        let partial = headers.get("hx-request").is_some_and(|v| v == "true")
+            && !headers
+                .get("hx-history-restore-request")
+                .is_some_and(|v| v == "true");
+        (
+            headers.get(header::HOST).cloned(),
+            headers.get("x-forwarded-proto").cloned(),
+            partial,
+        )
+    });
     let method = req.method().clone();
     let mut response = next.run(req).await;
     let status = response.status();
@@ -66,20 +148,59 @@ pub async fn policy(Shared(app): Shared<State>, req: Request, next: Next) -> Res
     } else {
         tracing::debug!(?route, %method, %status, elapsed_us = start.elapsed().as_micros(), "request");
     }
-    if api && (status.is_client_error() || status.is_server_error()) {
-        // Normalize extractor, router and body-limit errors without exposing internals.
-        let allow = response.headers().get(header::ALLOW).cloned();
-        response = (
-            status,
+    if status.is_client_error() || status.is_server_error() {
+        let original = response;
+        response = if api {
             Json(serde_json::json!({
                 "error": status.canonical_reason().unwrap_or("Request failed"),
                 "status": status.as_u16()
-            })),
-        )
-            .into_response();
-        if let Some(value) = allow {
-            response.headers_mut().insert(header::ALLOW, value);
+            }))
+            .into_response()
+        } else if let Some((host, scheme, partial)) = context {
+            let mut headers = HeaderMap::new();
+            if let Some(value) = host {
+                headers.insert(header::HOST, value);
+            }
+            if let Some(value) = scheme {
+                headers.insert("x-forwarded-proto", value);
+            }
+            let origin = request_origin(&headers).unwrap_or_else(|_| app.local_origin.clone());
+            html_error(
+                &app.site,
+                View {
+                    origin,
+                    partial,
+                    product_slot: false,
+                    batch: false,
+                },
+                status,
+            )
+        } else {
+            status.into_response()
+        };
+        *response.status_mut() = status;
+        for key in [
+            header::ALLOW,
+            header::WWW_AUTHENTICATE,
+            header::RETRY_AFTER,
+            header::CONTENT_RANGE,
+            header::ACCEPT_RANGES,
+            header::UPGRADE,
+            header::SEC_WEBSOCKET_VERSION,
+        ] {
+            for value in original.headers().get_all(&key) {
+                response.headers_mut().append(key.clone(), value.clone());
+            }
         }
+        if status == StatusCode::UNAUTHORIZED {
+            response
+                .headers_mut()
+                .entry(header::WWW_AUTHENTICATE)
+                .or_insert(HeaderValue::from_static("Session"));
+        }
+        response
+            .headers_mut()
+            .insert("x-robots-tag", HeaderValue::from_static("noindex"));
         if method == "HEAD" {
             *response.body_mut() = axum::body::Body::empty();
         }

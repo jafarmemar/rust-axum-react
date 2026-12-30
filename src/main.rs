@@ -1,16 +1,36 @@
 use rust_axum_react::{
     app::App,
-    framework::{config::Config, database},
+    framework::{config::Config, database, transfers::Store},
     serve,
 };
 use tokio::{net::TcpListener, signal};
 
-#[tokio::main(worker_threads = 4)]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt().with_target(false).init();
-    let Some(config) = Config::from_env()? else {
+    let Some((config, workers)) = Config::from_env()? else {
         return Ok(());
     };
+    let available = std::thread::available_parallelism().map_or(1, usize::from);
+    let active = workers.active(available);
+    tracing::info!("Available logical CPUs: {available}");
+    tracing::info!(
+        "Configured worker threads: {}{}",
+        workers.0,
+        if workers.0 == 0 { " (Automatic)" } else { "" }
+    );
+    if workers.0 > available {
+        tracing::warn!("workerThreads exceeds available logical CPUs, limiting Tokio to {active}");
+    }
+    tracing::info!("Active Tokio worker threads: {active}");
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(active)
+        .enable_all()
+        .build()?
+        .block_on(run(config))
+}
+
+async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
+    let files = Store::from_env()?;
     let database_url = std::env::var("DATABASE_URL");
     let url = match database_url.as_deref() {
         Ok(value) => Some(value),
@@ -22,7 +42,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|_| "PostgreSQL connection failed. Check DATABASE_URL and server availability.")?;
     let listener = TcpListener::bind(config.bind).await?;
     tracing::info!(address = %config.bind, postgres = pool.is_some(), "listening");
-    serve(listener, App::new(config, pool), shutdown()).await?;
+    serve(listener, App::with_files(config, pool, files), shutdown()).await?;
     Ok(())
 }
 

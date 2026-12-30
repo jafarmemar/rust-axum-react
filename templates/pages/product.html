@@ -1,7 +1,8 @@
+{% import "components/image.html" as images %}
 <article class="wrap detail">
   <a class="text-link" href="/products">← All products</a>
   <div class="product">
-    <div class="module-art tone-{{ product.number % 6 }}" aria-hidden="true"></div>
+    {% call images::module(product.number, product.name, true) %}{% endcall %}
     <div>
       <div class="eyebrow">{{ label }}</div>
       <h1>{{ product.name }}</h1>
@@ -11,5 +12,10 @@
       </div>
     </div>
   </div>
-  <a class="text-link" href="/blog/on-demand">Read about on-demand rendering →</a>
+  <div class="flex flex-wrap justify-between gap-3">
+    <a class="text-link" href="/blog/on-demand">Read about on-demand rendering →</a>
+    {% if product.number < 1000000 %}
+      <a class="text-link" href="/products/module-{{ product.number + 1 }}">Next module →</a>
+    {% endif %}
+  </div>
 </article>

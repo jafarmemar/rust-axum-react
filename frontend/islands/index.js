@@ -3,6 +3,7 @@ const registry = {
   counter: () => import('./counter.jsx'),
   echo: () => import('./echo.jsx'),
   live: () => import('./live.jsx'),
+  note: () => import('./note.jsx'),
   workspace: () => import('../apps/main.jsx'),
 }
 const mounted = new WeakMap()

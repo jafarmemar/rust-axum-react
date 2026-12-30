@@ -1,0 +1,14 @@
+{% import "components/image.html" as images %}
+<div class="my-9 grid gap-4.5 md:grid-cols-2 lg:grid-cols-3" data-batch-page="{{ number }}">
+  {% for item in items %}
+    <a class="card" href="/products/{{ item.slug }}">
+      {% let prominent = loop.first && initial %}
+      {% call images::module(item.number, item.name, prominent) %}{% endcall %}
+      <h3>{{ item.name }}</h3>
+      <code>/products/{{ item.slug }}</code>
+    </a>
+  {% endfor %}
+</div>
+{% if let Some(page) = next %}
+  <a class="button secondary" href="/products?page={{ page }}" rel="next" data-more="products" hx-sync="this:drop">Next page · {{ page }}</a>
+{% endif %}

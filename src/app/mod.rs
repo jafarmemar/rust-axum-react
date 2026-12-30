@@ -5,6 +5,7 @@ mod repository;
 pub mod services;
 pub mod websocket;
 
+use crate::framework::transfers::Store;
 use crate::framework::{assets::Links, config::Config, http};
 use crate::framework::{head::Head, rendering::Site};
 use axum::http::HeaderValue;
@@ -15,6 +16,7 @@ use tokio::sync::{Semaphore, watch};
 pub type State = Arc<App>;
 
 pub struct App {
+    pub(crate) files: Option<Arc<Store>>,
     pub catalog: services::Catalog,
     pub(crate) site: Site,
     pub(crate) csp: HeaderValue,
@@ -27,7 +29,12 @@ pub struct App {
 
 impl App {
     pub fn new(config: Config, pool: Option<PgPool>) -> State {
+        Self::with_files(config, pool, None)
+    }
+
+    pub fn with_files(config: Config, pool: Option<PgPool>, files: Option<Arc<Store>>) -> State {
         Arc::new(Self {
+            files,
             site: Site {
                 links: Links::new(config.vite),
                 defaults: Head {

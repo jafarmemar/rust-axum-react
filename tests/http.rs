@@ -54,7 +54,94 @@ async fn get(app: &Router, path: &str, headers: &[(&str, &str)]) -> Reply {
     send(app, path, "GET", headers, "").await
 }
 const HX: &[(&str, &str)] = &[("hx-request", "true")];
+const SLOT: &[(&str, &str)] = &[("hx-request", "true"), ("x-layout", "products")];
 const PRODUCT: &str = "/products/module-1000000";
+
+#[tokio::test]
+async fn layouts_and_paginated_batches_are_distinct() {
+    let server = app(false);
+    for (headers, includes_tools) in [(&[][..], true), (HX, true), (SLOT, false)] {
+        let r = get(&server, PRODUCT, headers).await;
+        assert_eq!(r.1["x-cache"], "MISS");
+        assert_eq!(r.text().contains("Catalogue tools"), includes_tools);
+        assert_eq!(r.1.contains_key("hx-retarget"), !includes_tools);
+        assert_eq!(get(&server, PRODUCT, headers).await.1["x-cache"], "HIT");
+    }
+    let url = "/products?page=2";
+    let r = get(&server, url, &[]).await;
+    assert!(
+        r.text()
+            .contains("<title>Products · Page 2 · Strata</title>")
+    );
+    assert!(r.text().contains("http://127.0.0.1:3100/products?page=2"));
+    assert!(r.text().contains("rel=\"prev\""));
+    let batch = &[("hx-request", "true"), ("x-batch", "products")];
+    let r = get(&server, url, batch).await;
+    assert!(!r.text().contains("data-head"));
+    assert_eq!(r.text().matches("class=\"card\"").count(), 18);
+    assert!(r.text().contains("/products?page=3"));
+    let end = get(&server, "/products?page=55556", batch).await;
+    assert!(end.text().contains("module-1000000"));
+    assert!(!end.text().contains("rel=\"next\""));
+    for url in [
+        "/products?page=0",
+        "/products?page=55557",
+        "/products/missing",
+        "/account/missing",
+        "/admin/unknown",
+        "/missing",
+    ] {
+        for headers in [&[][..], SLOT] {
+            let r = get(&server, url, headers).await;
+            assert_eq!(r.0, 404);
+            assert_eq!(r.1["x-html-error"], "true");
+            assert_eq!(r.1["x-robots-tag"], "noindex");
+            assert!(r.text().contains("Page not found"));
+            assert_eq!(r.text().contains("<!doctype html>"), headers.is_empty());
+        }
+    }
+    assert_eq!(get(&server, "/products?page=bad", HX).await.0, 400);
+    assert_eq!(get(&server, "/api/files/unknown", &[]).await.0, 404);
+}
+
+#[tokio::test]
+async fn errors_hide_internal_details_and_keep_protocol_headers() {
+    use axum::{middleware, routing::get as route};
+    use rust_axum_react::framework::http::policy;
+    let state = App::new(
+        Config {
+            bind: "127.0.0.1:3100".parse().unwrap(),
+            vite: None,
+            demo_writes: false,
+        },
+        None,
+    );
+    let server = Router::new()
+        .route(
+            "/error",
+            route(|| async { (StatusCode::INTERNAL_SERVER_ERROR, "sensitive debug data") }),
+        )
+        .route(
+            "/api/error",
+            route(|| async {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    [("Retry-After", "3")],
+                    "sensitive debug data",
+                )
+            }),
+        )
+        .layer(middleware::from_fn_with_state(state, policy));
+    let r = get(&server, "/error", HX).await;
+    assert_eq!(r.0, 500);
+    assert!(!r.text().contains("sensitive"));
+    assert!(r.text().contains("Internal Server Error"));
+    let r = get(&server, "/api/error", &[]).await;
+    assert_eq!(r.0, 503);
+    assert_eq!(r.1["retry-after"], "3");
+    assert_eq!(r.json()["status"], 503);
+    assert!(!r.text().contains("sensitive"));
+}
 
 #[tokio::test]
 async fn dynamic_full_fragment_and_history_are_separate() {
@@ -193,7 +280,7 @@ async fn dynamic_titles_do_not_change_headings_or_api_fields() {
 async fn independent_shells_only_match_their_own_prefixes() {
     let server = app(false);
     for base in ["/admin", "/account"] {
-        for rest in ["", "/", "/nested/path"] {
+        for rest in ["", "/", "/settings", "/catalogue", "/files"] {
             let path = format!("{base}{rest}");
             let response = get(&server, &path, &[]).await;
             assert_eq!(response.0, 200);
@@ -228,6 +315,8 @@ async fn independent_shells_only_match_their_own_prefixes() {
     }
     for path in [
         "/administrator",
+        "/admin/nested/path",
+        "/account/missing",
         "/ws/test",
         "/assets/bad.png",
         "/api/unknown",
@@ -305,7 +394,12 @@ async fn settings_write_validates_origin_then_invalidates_all_public_representat
     let url = "/api/settings";
     assert_eq!(update(&app(false), origin, "Off").await.0, 404);
     let server = app(true);
-    for (path, headers) in [(url, &[][..]), (PRODUCT, &[][..]), (PRODUCT, HX)] {
+    for (path, headers) in [
+        (url, &[][..]),
+        (PRODUCT, &[][..]),
+        (PRODUCT, HX),
+        (PRODUCT, SLOT),
+    ] {
         assert_eq!(get(&server, path, headers).await.1["x-cache"], "MISS");
         assert_eq!(get(&server, path, headers).await.1["x-cache"], "HIT");
     }
@@ -320,7 +414,7 @@ async fn settings_write_validates_origin_then_invalidates_all_public_representat
     let changed = get(&server, url, &[]).await;
     assert_eq!(changed.1["x-cache"], "MISS");
     assert_eq!(changed.json()["label"], label);
-    for headers in [&[][..], HX] {
+    for headers in [&[][..], HX, SLOT] {
         let r = get(&server, PRODUCT, headers).await;
         assert_eq!(r.1["x-cache"], "MISS");
         assert!(!r.text().contains("<script>alert"));

@@ -2,7 +2,7 @@
 
 A small Rust reference application for building HTML-first sites. **Strata** is the sample UI. Axum serves pages, JSON, WebSockets and compiled assets from a single executable per platform. PostgreSQL is optional.
 
-Public pages have real HTML before JavaScript runs. Follow ordinary links between public pages, the live demo and either React workspace without reloading the document. HTMX replaces the main region. React Router handles inner workspace links. No destination is prefetched on page load, hover or focus.
+Public pages have real HTML before JavaScript runs. Follow ordinary links between public pages, the live demo and either React workspace without reloading the document. HTMX replaces the product outlet for catalogue links and the main region when crossing layouts. React Router handles inner workspace links. No destination is prefetched on page load, hover or focus.
 
 ## Quick start
 
@@ -17,7 +17,7 @@ npm run dev
 
 Open [127.0.0.1:3000](http://127.0.0.1:3000). Stop the process with Ctrl+C. No database, migrations or environment file are needed.
 
-Edit [config.json](config.json) to change `port` or the commands behind the npm scripts. Axum uses the same port for development, start and both release binaries by default. `vitePort` is the separate loopback port for development assets. Restart after editing the port. No domain or base URL setting is required.
+Edit [config.json](config.json) to change `port`, `workerThreads` or the commands behind the npm scripts. Axum uses the same port for development, start and both release binaries by default. `vitePort` is the separate loopback port for development assets. Restart after editing these settings. `workerThreads: 0` selects available logical CPUs. Positive integers set a capped worker count. No domain or base URL setting is required.
 
 | Command | Result |
 | --- | --- |
@@ -39,9 +39,11 @@ Restart `npm run dev` after changing Rust or Askama templates. Vite handles fron
 | `/` and `/about` | Site metadata fallback and an Askama template override |
 | `/blog/on-demand` and `/blog/fa` | A shared article template with English and Persian language and direction |
 | `/blog/navigation` and `/products/module-42` | Per-record metadata titles independent of the visible heading |
-| `/products` | A bounded sample from a virtual catalogue |
+| `/products` and `/products?page=2` | Persistent catalogue note, responsive images, incremental HTML and crawlable pagination |
 | `/products/example-product` and `/products/module-1000000` | On-demand SSR, separate full and partial caches and a visible React island |
 | `/admin/settings` and `/account/settings` | Independent SPA roots, nested routes and JSON loading |
+| `/admin/catalogue` and `/account/catalogue` | JSON batches with manual or automatic loading and retry |
+| `/admin/files` and `/account/files` | Optional authenticated streaming with progress and cancellation |
 | `/api/products?offset=10&limit=5` | Validated pagination |
 | `/api/settings` | Cached JSON and cached source data |
 | `/live` | Shared simulated price, session quantity, chart and optional echo |
@@ -77,9 +79,13 @@ chmod +x build/rust-axum-react-x86_64
 ./build/rust-axum-react-x86_64 --port 8080
 ```
 
-Run one command at a time. Both executables accept `-p 8080`, `--port 8080` and `--port=8080`. Without an override, the binary looks for `config.json` beside itself, then in the parent of its `build/` directory. If neither exists, it uses the port embedded at build time (3000 in this release). A runtime config only needs `{"port":8080}`.
+Run one command at a time. Both executables accept `-p 8080`, `--port 8080` and `--port=8080`. The binary reads `config.json` beside itself or at the repository root for a packaged `build/` path. For example, `{"port":8080,"workerThreads":2}` uses two workers when available. Port flags override the port and keep the worker setting. A standalone binary defaults to the embedded port (3000 here) and automatic workers.
 
 Both listen on loopback HTTP. Put a local NGINX instance in front for public hosting and TLS. No Node, npm, Vite, template directory, static directory or configuration file is needed at runtime. See [build and deployment](docs/deployment.md) for the proxy contract, build inputs and release checks.
+
+## Store files outside the executable
+
+Set `FILE_ROOT` to an existing dedicated absolute directory such as `/srv/strata/files` or `D:\StrataData\files` and supply a random `FILE_TOKEN` through the server environment. Restart, open `/admin/files` and enter the token. Both uploads and downloads use that directory across deployments. With both variables absent the transfer API is disabled. See [file transfers](docs/transfers.md) for permissions, cURL, quotas, resume and NGINX.
 
 ## Optional database and testing
 

@@ -7,13 +7,13 @@ publish = false
 
 [dependencies]
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "ws"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "multipart", "query", "tokio", "ws"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 getrandom = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-none"] }
-tokio = { version = "1.55", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.55", features = ["fs", "io-util", "macros", "rt-multi-thread", "signal", "sync", "time"] }
 tower-http = { version = "0.7", features = ["limit", "timeout"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }

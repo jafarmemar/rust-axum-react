@@ -4,7 +4,7 @@ use askama::Template;
 use axum::{
     body::Bytes,
     extract::FromRequestParts,
-    http::{StatusCode, header, request::Parts},
+    http::{HeaderMap, StatusCode, header, request::Parts},
     response::{Html, IntoResponse, Response},
 };
 
@@ -16,16 +16,29 @@ pub struct Site {
 pub struct View {
     pub origin: String,
     pub partial: bool,
+    pub product_slot: bool,
+    pub batch: bool,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for View {
     type Rejection = StatusCode;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, StatusCode> {
-        let yes = |key: &str| parts.headers.get(key).is_some_and(|v| v == "true");
+        Self::from_headers(&parts.headers)
+    }
+}
+
+impl View {
+    pub fn from_headers(headers: &HeaderMap) -> Result<Self, StatusCode> {
+        let yes = |key: &str| headers.get(key).is_some_and(|v| v == "true");
+        let restore = yes("hx-history-restore-request");
+        let partial = yes("hx-request") && !restore;
         Ok(Self {
-            origin: request_origin(&parts.headers)?,
-            partial: yes("hx-request") && !yes("hx-history-restore-request"),
+            origin: request_origin(headers)?,
+            partial,
+            product_slot: (partial || restore)
+                && headers.get("x-layout").is_some_and(|v| v == "products"),
+            batch: partial && headers.get("x-batch").is_some_and(|v| v == "products"),
         })
     }
 }
@@ -40,8 +53,6 @@ pub trait PageTemplate: Template {
     const HEAD: Head<'static> = Head::EMPTY;
 }
 
-#[derive(Template)]
-#[template(path = "layouts/site.html")]
 struct Document<'a, T: Template> {
     version: &'static str,
     links: &'a Links,
@@ -50,6 +61,18 @@ struct Document<'a, T: Template> {
     head: ResolvedHead<'a>,
     head_json: String,
     content: T,
+}
+
+#[derive(Template)]
+#[template(path = "layouts/site.html")]
+struct SiteLayout<'a, T: Template> {
+    doc: Document<'a, T>,
+}
+
+#[derive(Template)]
+#[template(path = "layouts/products.html")]
+struct ProductsLayout<'a, T: Template> {
+    doc: Document<'a, T>,
 }
 
 impl View {
@@ -63,7 +86,7 @@ impl View {
         let head = ResolvedHead::resolve(&canonical, &[site.defaults, T::HEAD, meta.head]);
         let head_json =
             serde_json::to_string(&head).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        Document {
+        let doc = Document {
             version: env!("CARGO_PKG_VERSION"),
             view: self,
             links: &site.links,
@@ -71,8 +94,12 @@ impl View {
             head,
             head_json,
             content,
+        };
+        if meta.section == "products" {
+            ProductsLayout { doc }.render()
+        } else {
+            SiteLayout { doc }.render()
         }
-        .render()
         .map(Bytes::from)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
     }
@@ -83,17 +110,25 @@ impl View {
         meta: Meta<'_>,
         content: impl PageTemplate,
     ) -> Result<Response, StatusCode> {
-        self.render(site, meta, content).map(html)
+        let slot = self.product_slot && meta.section == "products";
+        self.render(site, meta, content)
+            .map(|bytes| html(bytes, slot))
     }
 }
 
-pub fn html(bytes: Bytes) -> Response {
-    (
+pub fn html(bytes: Bytes, slot: bool) -> Response {
+    let mut response = (
         [(
             header::VARY,
-            "HX-Request, HX-History-Restore-Request, X-Forwarded-Proto",
+            "HX-Request, HX-History-Restore-Request, X-Layout, X-Batch, X-Forwarded-Proto",
         )],
         Html(bytes),
     )
-        .into_response()
+        .into_response();
+    if slot {
+        response
+            .headers_mut()
+            .insert("hx-retarget", "#products-outlet".parse().unwrap());
+    }
+    response
 }

@@ -1,0 +1,24 @@
+{% let head = doc.head %}{% let links = doc.links %}{% let version = doc.version %}
+{% if !doc.view.partial && !(doc.view.product_slot && doc.section == "products") %}
+<!doctype html>
+{% include "components/html.html" %}
+<head>
+  {% include "components/head.html" %}
+  {% block image_preload %}{% endblock %}
+  {% include "components/metadata.html" %}
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyRestoreAsHxRequest":false,"historyCacheSize":8,"scrollBehavior":"instant","timeout":12000}'>
+  <script type="module" src="{{ links.site }}"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  {% block header %}{% endblock %}
+  <div id="navigation-error" class="bg-orange-50 p-3.5 text-center text-orange-900" role="alert" hidden>Could not open this page. Check the link or try again.</div>
+  <main id="content" tabindex="-1" hx-history-elt hx-sync="this:replace" hx-swap="innerHTML show:window:top">
+{% endif %}
+  {% block page %}{% endblock %}
+{% if !doc.view.partial && !(doc.view.product_slot && doc.section == "products") %}
+  </main>
+  {% include "components/footer.html" %}
+</body>
+</html>
+{% endif %}

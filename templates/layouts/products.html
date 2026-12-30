@@ -1,0 +1,24 @@
+{% extends "layouts/site.html" %}
+{% block page %}
+{% if !doc.view.product_slot %}
+  <div data-layout="products">
+    <aside class="border-b border-line bg-mint" aria-label="Catalogue tools">
+      <div class="wrap flex flex-wrap items-center justify-between gap-3 py-3.5">
+        <a class="font-bold text-accent" href="/products">Catalogue</a>
+        <details class="relative">
+          <summary class="cursor-pointer text-sm font-bold">Quick note</summary>
+          <div class="absolute end-0 top-full z-10 mt-3 w-64 rounded-xl border border-line bg-white p-4 shadow-lg"
+               data-island="note" data-when="visible" hx-disable hx-history="false">
+            <p class="text-sm">Enable JavaScript for session notes.</p>
+          </div>
+        </details>
+      </div>
+    </aside>
+    <div id="products-outlet" tabindex="-1" class="outline-none">
+{% endif %}
+  {{ super() }}
+{% if !doc.view.product_slot %}
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

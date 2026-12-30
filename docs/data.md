@@ -34,7 +34,7 @@ Keep SQL text static and bind values. For identifiers that cannot be bound, map 
 | --- | --- | --- | --- |
 | Data | `Catalog::settings` | `Arc<Settings>` | `data`, `settings`, `public` |
 | API | `GET /api/settings` | Serialized JSON bytes | `json`, `settings`, `public` |
-| HTML | `GET /products/{slug}` | Rendered bytes | `html` or `html-fragment`, `settings`, origin and path |
+| HTML | `GET /products/{slug}` | Rendered bytes | `html`, `html-fragment` or `html-products`, `settings`, origin and path |
 
 `X-Cache` reports `MISS`, `HIT` or `BYPASS` on opted-in responses. The examples share 128 response slots and eight data slots. All other handlers compute directly. The shared cache contains public output only. Keep the identity complete if adding query options, locale, pagination or representation variants. Current product pages use the slug and origin only. The article language has its own URL. Avoid shared caches entirely for personalized data unless the isolation policy has been explicitly designed and tested.
 
@@ -76,6 +76,8 @@ Invoke-RestMethod "$site/api/settings"
 ```
 
 The first two reads on a fresh process yield a miss then a hit. The write returns 204. The next read rebuilds JSON from refreshed settings. Reload `/products/example-product` to see the new label. The change is in memory only. Stop the process and remove `DEMO_WRITES` from the launching session afterward.
+
+The document, main fragment and product outlet share the invalidation group. Catalogue batches are bounded and uncached. Private files bypass these stores.
 
 The PUT is disabled by default and with a pool. Enabling it requires a local origin, matching Host and JSON. These checks are no substitute for authentication. Keep the demo disabled behind public proxies. Only a successful update calls `invalidate_settings`. Invalidate data first and then all derived outputs. `Catalog::clear` clears both stores. There is no TTL, background sweep, cross-process coordination or automatic response to external database edits. In multi-instance deployments signal each process or skip this cache for data that must stay synchronized.
 

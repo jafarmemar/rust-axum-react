@@ -12,10 +12,11 @@ cargo test --locked
 
 | Location | Coverage |
 | --- | --- |
-| `src/framework/config.rs` | Port flag variants, invalid numbers and duplicate or unexpected arguments |
+| `src/framework/config.rs` | Worker selection and clamping, invalid configuration, port flags and unexpected arguments |
 | `src/framework/cache.rs` | Hits, misses, key, group and namespace isolation, clearing, bounded capacity, bypass, failed and cancelled loads, 64 concurrent callers, invalidation while loading |
 | `src/framework/head.rs` | Site, template and page precedence with independent language, direction, robots and Open Graph fields |
 | `tests/http.rs` | Tower requests, HTML variants, redirects, missing URLs, canonical origins, cache variation, SPA boundaries, JSON validation, body limits, scoped mutation, escaping, asset types, gzip and 304 responses |
+| `tests/transfers.rs` | Credentials, origin, private IDs, quota, cancellation cleanup, timeout, malformed batches, HEAD, If-Range, 206, 416 and deletion |
 | `tests/websocket.rs` | Real listener, origin and cookie rejection, public fan-out, private session isolation, invalid commands, echo, close acknowledgement, oversized messages and shutdown |
 | `tests/database.rs` | Startup without a URL, configured connection failure without secret disclosure and opt-in real database checks |
 
@@ -53,6 +54,14 @@ Remove-Item Env:TEST_SERVER
 The suite counts full document requests while moving from a Persian article to both workspaces and back. It exercises Back, Forward, multi-entry history jumps, deep links, refresh, failed requests, delayed imports, keyboard activation, native API clicks and links that must bypass HTMX. It checks that hovering or focusing a workspace link makes no destination requests. Other checks cover metadata inheritance, independent titles for slugs, obsolete tags, RTL, LTR, browser-default attributes and public pages without JavaScript.
 
 The live tests open two tabs in one browser context and a third tab in an independent context. They compare live prices, mutate each session separately, reload and verify socket shutdown on navigation. Vite's own development connection is excluded. An intentionally intercepted HTTP 503 in the failure scenario may appear in the Vite log. Traces from failures stay under the ignored `test-results/` directory.
+
+The feature suite checks outlet identity, note state, metadata, history and scroll restoration, real 404 swaps, reserved image dimensions, responsive source selection, near-viewport requests, bounded HTML and JSON groups, retry, abort and native pagination with scripts disabled.
+
+## File transfers and workers
+
+After packaging run `node scripts/bench-files.mjs 256 2048` with at least 5 GiB free under `target/`. The script starts a private instance with random credentials and a separate temporary directory. It streams generated data, verifies SHA-256 after full and resumed downloads, checks cancellation, cleanup, four occupied permits and an overload response, then deletes the test data. API and HTML probes run in a separate Node worker during simultaneous upload and download. Windows reports process CPU seconds and peak working set. `FILE_BUFFER_KIB` selects a buffer for comparisons.
+
+To verify a deployed binary, start with the executable alone in a new directory. Check automatic sizing and the embedded port. Add a sibling `config.json` with `{"workerThreads":2}`. Restart using `-p 8080` and check the clamped active count. Try 0, 1, 3, 4 and a count above capacity. Check the warning, then verify that negative, fractional, null and nonnumeric settings reject startup even with a port flag. For the main benchmark, `BENCH_WORKERS=4` writes a temporary sibling file to isolate the worker count. `BENCH_BIN` selects another packaged executable.
 
 ## Review and release
 

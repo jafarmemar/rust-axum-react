@@ -5,6 +5,7 @@ A single crate gives the executable one ownership boundary. `main.rs` reads runt
 ```text
 HTTP request
   ├─ /assets/{name}                    embedded bytes
+  ├─ /api/files[/{id}]                 optional private file store
   ├─ /api/*                            JSON handlers ───┐
   ├─ /ws, /ws/public, /ws/private      socket sessions │
   ├─ /admin/* or /account/*            React shell      │
@@ -15,7 +16,7 @@ HTTP request
                                         virtual records or SQLx repository
 ```
 
-Each request clones an `Arc<App>`. The state contains shared services, head defaults, asset URLs, socket permits and shutdown signaling. There is no separate runtime for the frontend or per-record initialization. Four Tokio workers are a baseline for this sample. Measure real workload and CPU limits before tuning.
+Each request clones an `Arc<App>`. The state contains shared services, head defaults, asset URLs, socket permits and shutdown signaling. There is no separate runtime for the frontend or per-record initialization. Runtime options are read before constructing Tokio. The default uses the available logical CPU count. [Worker settings](deployment.md#runtime-contract) take effect on restart. Measure real workload and CPU limits before tuning.
 
 ## Choose a route
 
@@ -42,6 +43,14 @@ async fn product(Path(slug): Path<String>) -> Result<Json<Product>, StatusCode> 
 Add `.route("/products/{slug}", get(product))` only once. The parent already adds `/api`. Use `Shared(app): Shared<State>` for service access. Deserialize query or JSON structs with `deny_unknown_fields` when unexpected fields should fail. Put the body extractor last. The example middleware normalizes API failures, including extractor and size errors, to `{"error":"Bad Request","status":400}` with the appropriate HTTP status. It preserves `Allow` on 405. Adapt the error model if adding safe field-level errors or authentication challenges.
 
 Separate authenticated methods with Axum's `route_layer` on their own router and merge it into the API router. Authenticate and authorize before calling a private service or reading cached data. The example workspaces are public. The local demo write is described in [data.md](data.md).
+
+## HTTP errors and files
+
+Return a `StatusCode` or a response with the appropriate protocol headers. For example, `Catalog::product(&slug).ok_or(StatusCode::NOT_FOUND)?` preserves a real 404. `framework/http.rs` normalizes failures after routing. HTML requests use the single Askama [error template](../templates/pages/missing.html) with `noindex` and safe text. Tagged HTMX failures can replace the main view without changing the status. JSON failures include `status` and `error`. Reserved transport and asset paths cannot fall through to a React shell.
+
+The same path handles invalid input (400), a missing credential (401), denied origin (403), absent resource (404), unsupported method (405), upload limits (413), range failure (416), busy store (429), internal failure (500) and temporary unavailability (503). Preserve `Allow`, `WWW-Authenticate`, `Retry-After` and `Content-Range` where provided. Never forward a raw backend error to a client. After a successful upgrade use WebSocket close frames. After download headers have been sent, log the failure and end the stream.
+
+[File routes](transfers.md) are merged after the ordinary size and timeout layers and before the outer HTTP policy. Their own access check, quotas, deadlines and permits apply only to that router.
 
 ## Add a WebSocket
 

@@ -1,0 +1,18 @@
+{% macro image(src, alt, width, height, loading="lazy", priority="auto", srcset="", sizes="", placeholder="") %}
+<img src="{{ src }}" alt="{{ alt }}" width="{{ width }}" height="{{ height }}"
+     loading="{{ loading }}" decoding="async" fetchpriority="{{ priority }}"
+     {% if !srcset.is_empty() %}srcset="{{ srcset }}" sizes="{{ sizes }}"{% endif %}
+     class="h-auto w-full {{ placeholder }}">
+{% endmacro %}
+
+{% macro module(number, name, first=false) %}
+<picture class="module-art tone-{{ number % 6 }}">
+  <source media="(max-width: 480px)" srcset="/images/compact/{{ number }}" type="image/svg+xml">
+  {% let url = "/images/module/{}"|format(number) %}
+  {% if first %}
+    {% call image(url, name, 640, 400, "eager", "high") %}{% endcall %}
+  {% else %}
+    {% call image(url, name, 640, 400) %}{% endcall %}
+  {% endif %}
+</picture>
+{% endmacro %}

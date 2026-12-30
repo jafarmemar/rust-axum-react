@@ -69,17 +69,40 @@ jobs:
           probe() {
             local port="$1"
             shift
-            env -i "./$FILE" "$@" &
+            env -i "./$FILE" "$@" > startup.log &
             pid=$!
             trap 'kill "$pid" 2>/dev/null || true' EXIT
             curl -fsS --retry 4 --retry-connrefused "http://127.0.0.1:$port/about" -o about.html
             grep -q 'About · Strata' about.html
+            grep -q 'Active Tokio worker threads: 1' startup.log
             kill -TERM "$pid"
             wait "$pid"
             trap - EXIT
           }
-          printf '{"port":38411}\n' > config.json
+          printf '{"port":38411,"workerThreads":1}\n' > config.json
           probe 38411
           probe 38412 -p 38412
           probe 38413 --port 38413
           probe 38414 --port=38414
+      - name: Test external file storage, a range, pagination and HTTP status
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d "$RUNNER_TEMP/files.XXXXXXXX")
+          token=$(openssl rand -hex 32)
+          env -i FILE_ROOT="$root" FILE_TOKEN="$token" "./$FILE" -p 38415 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          url=http://127.0.0.1:38415
+          curl -fsS --retry 5 --retry-connrefused "$url/products?page=2" -o page.html
+          grep -q 'data-batch-page="2"' page.html
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/admin/missing")" = 404
+          auth="Authorization: Bearer $token"
+          id=$(curl -fsS -H "$auth" --data-binary 'abcdefghij' "$url/api/files" | jq -er '.[0].id')
+          test -f "$root/$id"
+          test "$(curl -fsS -H "$auth" --range 2-4 "$url/api/files/$id")" = cde
+          curl -fsS -X DELETE -H "$auth" "$url/api/files/$id"
+          test ! -f "$root/$id"
+          curl -fsS -H "$auth" -F 'files=@page.html' -F 'files=@about.html' "$url/api/files" | jq -e 'length == 2'
+          kill -TERM "$pid"
+          wait "$pid"
+          trap - EXIT

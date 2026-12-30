@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { copyFileSync, mkdtempSync, rmdirSync, statSync, unlinkSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { Agent, get } from 'node:http'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -12,7 +12,7 @@ import { chromium } from '@playwright/test'
 import config from '../config.json' with { type: 'json' }
 
 const windows = process.platform === 'win32'
-const source = windows ? 'build/rust-axum-react-x64.exe' : 'build/rust-axum-react-x86_64'
+const source = process.env.BENCH_BIN || (windows ? 'build/rust-axum-react-x64.exe' : 'build/rust-axum-react-x86_64')
 const dir = mkdtempSync('target/standalone-')
 const file = join(dir, windows ? 'site.exe' : 'site')
 const origin = `http://127.0.0.1:${config.port}`
@@ -40,10 +40,12 @@ async function start() {
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   try {
-    const ready = await Promise.race([
-      once(child.stdout, 'data'), once(child, 'exit').then(() => []),
-    ])
-    assert.match(String(ready[0]), /listening/, 'Check the configured port is free')
+    let log = ''
+    for await (const chunk of child.stdout.iterator({ destroyOnReturn: false })) {
+      log += chunk
+      if (log.includes('listening')) break
+    }
+    assert.match(log, /listening/, 'Check the configured port is free')
     await request('/api/settings', {}, 'MISS')
     return { child, ms: round(performance.now() - started) }
   } catch (error) {
@@ -82,7 +84,7 @@ async function measure(name, path, headers, cache, concurrency = 1) {
   const elapsed = performance.now() - start
   samples.sort((a, b) => a - b)
   const percentile = p => round(samples[Math.floor(p * iterations)])
-  console.log(name, { concurrency, iterations, p50ms: percentile(.5), p95ms: percentile(.95), rps: Math.round(iterations * 1000 / elapsed) })
+  console.log(name, { concurrency, iterations, p50ms: percentile(.5), p95ms: percentile(.95), p99ms: percentile(.99), rps: Math.round(iterations * 1000 / elapsed) })
 }
 
 function upgrade() {
@@ -190,6 +192,12 @@ async function browserProfile() {
 
 console.log(source, statSync(source).size, 'bytes')
 copyFileSync(source, file)
+const runtime = join(dir, 'config.json')
+if (process.env.BENCH_WORKERS) {
+  const workerThreads = Number(process.env.BENCH_WORKERS)
+  console.log('workerThreads', workerThreads)
+  writeFileSync(runtime, JSON.stringify({ port: config.port, workerThreads }))
+}
 try {
   const times = []
   for (let n = 1; n <= 7; n++) {
@@ -199,11 +207,17 @@ try {
       if (n === 7) {
         console.log('Startup including HTTP (ms)', times)
         await profile(child)
+        if (windows) {
+          const { stdout } = await run('powershell.exe', ['-NoProfile', '-Command',
+            `Get-Process -Id ${child.pid} | Format-List CPU, PeakWorkingSet64, WorkingSet64`], { windowsHide: true })
+          console.log(stdout)
+        }
         await browserProfile()
       }
     } finally { await stop(child) }
   }
 } finally {
   unlinkSync(file)
+  if (process.env.BENCH_WORKERS) unlinkSync(runtime)
   rmdirSync(dir)
 }

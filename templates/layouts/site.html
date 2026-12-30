@@ -1,14 +1,5 @@
-{% if !view.partial %}
-<!doctype html>
-{% include "components/html.html" %}
-<head>
-  {% include "components/head.html" %}
-  {% include "components/metadata.html" %}
-  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyRestoreAsHxRequest":false,"historyCacheSize":8,"scrollBehavior":"instant","timeout":12000}'>
-  <script type="module" src="{{ links.site }}"></script>
-</head>
-<body>
-  <a class="skip" href="#content">Skip to content</a>
+{% extends "layouts/root.html" %}
+{% block header %}
   <header class="border-b border-line bg-white"><div class="wrap bar">
     {% include "components/brand.html" %}
     <nav aria-label="Main">
@@ -20,15 +11,9 @@
     <a class="workspace" href="/admin">Workspace {% include "components/arrow.html" %}</a>
     <a class="workspace back-to-site" href="/">Back to site {% include "components/arrow.html" %}</a>
   </div></header>
-  <div id="navigation-error" class="bg-orange-50 p-3.5 text-center text-orange-900" role="alert" hidden>Could not open this page. Check the link or try again.</div>
-  <main id="content" tabindex="-1" hx-history-elt hx-sync="this:replace" hx-swap="innerHTML show:window:top">
-{% endif %}
-    <div data-page data-head="{{ head_json }}" data-section="{{ section }}">
-      {{ content|safe }}
-    </div>
-{% if !view.partial %}
-  </main>
-  {% include "components/footer.html" %}
-</body>
-</html>
-{% endif %}
+{% endblock %}
+{% block page %}
+  <div data-page data-head="{{ doc.head_json }}" data-section="{{ doc.section }}">
+    {{ doc.content|safe }}
+  </div>
+{% endblock %}

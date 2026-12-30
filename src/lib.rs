@@ -17,6 +17,18 @@ pub fn router(state: State) -> Router {
         .route("/ws/private", get(app::websocket::upgrade))
         .route("/assets/{name}", get(framework::assets::serve))
         .route(
+            "/images/stack.svg",
+            get(|| async {
+                (
+                    [
+                        ("content-type", "image/svg+xml"),
+                        ("cache-control", "public, max-age=86400"),
+                    ],
+                    include_bytes!("../frontend/styles/stack.svg").as_slice(),
+                )
+            }),
+        )
+        .route(
             "/frontend-notices.txt",
             get(|| async { include_str!(concat!(env!("OUT_DIR"), "/frontend-notices.txt")) }),
         )
@@ -37,6 +49,7 @@ pub fn router(state: State) -> Router {
             Duration::from_secs(10),
         ))
         .layer(RequestBodyLimitLayer::new(16 * 1024))
+        .merge(framework::transfers::routes(state.files.clone()))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             framework::http::policy,

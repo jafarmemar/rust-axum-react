@@ -30,27 +30,59 @@ fn port_arg(args: &[String]) -> Result<Option<u16>, &'static str> {
         .ok_or(USAGE)
 }
 
-// Only inspect known deployment locations. The caller's working directory may be unrelated.
-fn configured_port(dir: &Path) -> Result<u16, &'static str> {
-    #[derive(Deserialize)]
-    struct Port {
-        port: u16,
-    }
-    let project = dir.parent().filter(|_| dir.ends_with("build"));
-    for location in std::iter::once(dir).chain(project) {
-        match fs::read(location.join("config.json")) {
-            Ok(data) => {
-                return serde_json::from_slice::<Port>(&data)
-                    .ok()
-                    .map(|config| config.port)
-                    .filter(|&p| p > 0)
-                    .ok_or("config.json needs a numeric port in 1-65535");
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(_) => return Err("cannot read config.json"),
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(transparent)]
+pub struct Workers(pub usize);
+
+impl Workers {
+    pub fn active(self, available: usize) -> usize {
+        if self.0 == 0 {
+            available
+        } else {
+            self.0.min(available)
         }
     }
-    Ok(DEFAULT_PORT)
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Runtime {
+    #[serde(default = "embedded_port")]
+    port: u16,
+    #[serde(default)]
+    worker_threads: Workers,
+}
+
+fn embedded_port() -> u16 {
+    DEFAULT_PORT
+}
+
+impl Runtime {
+    fn read(dir: &Path) -> Result<Self, &'static str> {
+        // Deployed sibling file, packaged build/ or a local cargo run from target/{profile}.
+        let parent = dir.parent();
+        let project = if dir.ends_with("build") {
+            parent
+        } else if dir.ends_with("debug") || dir.ends_with("release") {
+            parent
+                .filter(|d| d.ends_with("target"))
+                .and_then(Path::parent)
+        } else {
+            None
+        };
+        for location in std::iter::once(dir).chain(project) {
+            match fs::read(location.join("config.json")) {
+                Ok(data) => return serde_json::from_slice(&data)
+                    .map_err(|_| "invalid config.json: expected a numeric port and non-negative integer workerThreads"),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(_) => return Err("cannot read config.json"),
+            }
+        }
+        Ok(Self {
+            port: DEFAULT_PORT,
+            ..Self::default()
+        })
+    }
 }
 
 pub struct Config {
@@ -60,7 +92,7 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn from_env() -> Result<Option<Self>, &'static str> {
+    pub fn from_env() -> Result<Option<(Self, Workers)>, &'static str> {
         let args = env::args_os()
             .skip(1)
             .map(|s| s.into_string().map_err(|_| USAGE))
@@ -73,13 +105,13 @@ impl Config {
             println!("rust-axum-react {}", env!("CARGO_PKG_VERSION"));
             return Ok(None);
         }
-        let port = match port_arg(&args)? {
-            Some(port) => port,
-            None => {
-                let exe = env::current_exe().map_err(|_| "cannot locate executable")?;
-                configured_port(exe.parent().ok_or("missing executable directory")?)?
-            }
-        };
+        let cli = port_arg(&args)?;
+        let exe = env::current_exe().map_err(|_| "cannot locate executable")?;
+        let file = Runtime::read(exe.parent().ok_or("missing executable directory")?)?;
+        if file.port == 0 {
+            return Err("config.json needs a numeric port in 1-65535");
+        }
+        let port = cli.unwrap_or(file.port);
         let vite = if cfg!(debug_assertions) {
             env::var("VITE_DEV")
                 .ok()
@@ -89,17 +121,41 @@ impl Config {
         } else {
             None
         };
-        Ok(Some(Self {
-            bind: (Ipv4Addr::LOCALHOST, port).into(),
-            vite,
-            demo_writes: env::var("DEMO_WRITES").as_deref() == Ok("1"),
-        }))
+        Ok(Some((
+            Self {
+                bind: (Ipv4Addr::LOCALHOST, port).into(),
+                vite,
+                demo_writes: env::var("DEMO_WRITES").as_deref() == Ok("1"),
+            },
+            file.worker_threads,
+        )))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workers_use_available_capacity_and_validate_configuration() {
+        for (requested, active) in [(0, 8), (1, 1), (2, 2), (3, 3), (4, 4), (7, 7), (999, 8)] {
+            assert_eq!(Workers(requested).active(8), active);
+        }
+        assert_eq!(Workers(0).active(1), 1);
+        assert_eq!(
+            serde_json::from_str::<Runtime>(r#"{"port":3000}"#)
+                .unwrap()
+                .worker_threads
+                .0,
+            0
+        );
+        for value in ["-1", "1.5", "true", "null", r#""2""#] {
+            assert!(
+                serde_json::from_str::<Runtime>(&format!(r#"{{"workerThreads":{value}}}"#))
+                    .is_err()
+            );
+        }
+    }
 
     #[test]
     fn port_flags_allow_only_one_nonzero_port() {
