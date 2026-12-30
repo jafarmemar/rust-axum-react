@@ -1,6 +1,6 @@
-# v0.1.0 verification and performance report
+# v1.0.0 verification and performance report
 
-Measurements taken on 2026-12-30. The Windows benchmark ran the packaged executable built from code revision `9f64f3f`. The subsequent documentation commit does not change application code.
+Measurements taken on 2026-12-30. The Windows benchmark ran the packaged executable built from code revision `4e7a9cf` with the benchmark from `dbc51d1`.
 
 ## Environment
 
@@ -21,66 +21,77 @@ Reproduce with `npm ci`, `rustup target add x86_64-unknown-linux-musl`, `npm run
 
 | File | Bytes | MiB | SHA-256 |
 | --- | ---: | ---: | --- |
-| `rust-axum-react-x64.exe` | 4,096,000 | 3.906 | `e2d02d09fcb45fb662b25e1dbeeb6ac70f04f0bc1c22824ea5cb134896d71ab9` |
-| `rust-axum-react-x86_64` | 3,823,312 | 3.646 | `4b4e86087ab96a23608ef258460d3440f91c84a96ec0e3ab326b484ab49a947f` |
+| `rust-axum-react-x64.exe` | 4,172,800 | 3.979 | `0c2fee808d372c317404a94193f389e4b753afc7d53e59cc13b17140cb7f4e82` |
+| `rust-axum-react-x86_64` | 3,885,712 | 3.706 | `545f54e80495b7f37c62cbd51d08a31b32f86f870dbddf2bc559761ecbeccdee` |
 
-The Windows PE declares machine 0x8664. The Linux executable is ELF64, machine 62, with no interpreter segment. The benchmark copied only the Windows executable to a temporary directory and started it with an empty PATH. It timed process launch through a successful `GET /api/settings`. The response had to be a cache miss on every restart.
+The Windows PE declares machine 0x8664. The Linux executable is ELF64, machine 62, with no interpreter segment. The benchmark copied only the Windows executable to a temporary directory, started it with an empty PATH and timed process launch through a successful `GET /api/settings`. The response had to be a cache miss on every restart.
 
-Seven launches took 111.457, 10.157, 10.763, 10.138, 9.921, 9.888 and 10.673 ms. **Median startup through first HTTP response was 10.157 ms.** The first launch was substantially slower. Filesystem caches and OS security scanning were not controlled.
+Seven launches took 113.895, 10.418, 9.958, 9.642, 9.563, 9.425 and 9.698 ms. **Median startup through first HTTP response was 9.698 ms.** The first launch was substantially slower. Filesystem caches and OS security scanning were uncontrolled.
 
 ## HTTP results
 
-A Node HTTP client reused connections and drained each response body before issuing the next request on that worker. There were 250 warm-up requests, 2,500 samples per single-worker case and 16,000 samples at concurrency 32. Percentiles use sorted client wall times. RPS includes client overhead.
+A Node HTTP client reused connections and drained each response body before issuing the next request on that worker. After eight batches of WebSocket connections there were 250 warm-up requests, 2,500 samples per single-worker case and 16,000 samples at concurrency 32. Percentiles use sorted client wall times. RPS includes client overhead.
 
 | Request | Concurrency | p50 ms | p95 ms | Requests/s |
 | --- | ---: | ---: | ---: | ---: |
-| `/api/products` | 1 | 0.094 | 0.158 | 9,530 |
-| `/about`, full document | 1 | 0.096 | 0.166 | 9,160 |
-| `/about`, HTMX fragment | 1 | 0.093 | 0.182 | 9,363 |
-| Unique product pages, HTML miss | 1 | 0.098 | 0.155 | 9,397 |
-| Same product page, HTML hit | 1 | 0.091 | 0.148 | 10,101 |
-| `/api/settings`, JSON hit | 1 | 0.086 | 0.127 | 10,864 |
-| `/api/products` | 32 | 1.633 | 2.053 | 18,708 |
+| `/api/products` | 1 | 0.150 | 0.385 | 5,109 |
+| `/about`, full document | 1 | 0.133 | 0.360 | 5,550 |
+| `/about`, HTMX fragment | 1 | 0.138 | 0.387 | 4,944 |
+| Unique product pages, HTML miss | 1 | 0.138 | 0.377 | 5,187 |
+| Same product page, HTML hit | 1 | 0.128 | 0.343 | 5,818 |
+| `/api/settings`, JSON hit | 1 | 0.120 | 0.294 | 7,121 |
+| `/api/products` | 32 | 2.673 | 6.023 | 10,252 |
 
-The product cases checked `X-Cache` on every response. They share a warm settings value. The miss case includes a virtual lookup and rendering. With a tiny sample dataset, differences of a few microseconds are susceptible to noise. The endpoints have different payloads. Treat this as a reproducible local baseline. Database costs, TLS, NGINX, remote latency and production concurrency need their own measurements.
+The product cases checked `X-Cache` on every response. They share a warm settings value. The miss case includes a virtual lookup and rendering. With tiny payloads, response generation accounts for only part of the end-to-end time.
 
-## Server memory
+### Comparison with the previous build
 
-The benchmark sampled Windows `WorkingSet64` via PowerShell. All values are MiB. This is resident memory, including shared pages. Sampling does not establish a peak or measure Rust allocations directly.
+Results varied considerably with the workload. Repeating the server test with the previous Windows executable after eight socket batches gave 9,517 requests/s for concurrent JSON. An additional HTTP-only comparison used six fresh launches in the order old, new, new, old, old, new. The same client measured the first three endpoints and the concurrent case above. These are medians of the three runs per version.
 
-- Idle after first HTTP request was **8.645 MiB**.
-- The first 128 simultaneously upgraded sockets measured 11.266 MiB. The first disconnect sample measured 12.434 MiB. Across eight batches the connected samples ranged from 11.266 to 14.242 MiB. The last connected and disconnected samples were 14.047 and 12.910 MiB. Sockets were idle and then disconnected by the client. The varying working set prevents a reliable per-socket allocation estimate.
-- Three successive batches made 40,000 new product requests each at concurrency 32. The samples during the batches were 14.566, 14.691 and 14.727 MiB. After 800 ms of rest they were 14.691, 14.707 and 14.730 MiB. The process did not return to cold-start memory. Post-batch samples differed by 0.039 MiB across the three batches.
-- The catalogue computes only the requested numbered module. It has no array of a million records. The test required a miss on every new detail URL. Cache unit tests checked capacity on repeated success and failure. This exercises 120,000 distinct URLs without storing 120,000 pages.
+| Request | Previous build, requests/s | v1.0.0, requests/s |
+| --- | ---: | ---: |
+| JSON | 11,455 | 11,102 |
+| Full document | 10,264 | 9,784 |
+| Fragment | 10,076 | 10,517 |
+| Concurrent JSON | 17,959 | 17,859 |
+
+Small differences between these runs are within the observed variation. Measure production workloads with the actual proxy, network, concurrency and database.
+
+## WebSockets and server memory
+
+- After the first HTTP request, Windows `WorkingSet64` was **8.746 MiB**. This measures resident memory including shared pages. Sampled values cannot establish a peak or measure Rust allocations directly.
+- Eight batches of 128 idle echo sockets measured 11.469–14.656 MiB while connected. The last connected and disconnected samples were 14.492 and 12.746 MiB. The varying working set prevents a reliable per-socket allocation estimate.
+- Three successive batches made 40,000 new product requests each at concurrency 32. The samples during each batch were 14.848, 15.004 and 15.004 MiB. After 800 ms of rest they were 15.004, 15.004 and 15.051 MiB. The benchmark required a miss for every new product URL. The catalogue computes only the requested numbered module.
+- A separate Chrome test opened **128 simultaneous public sockets**. After the initial snapshot every subscriber received three common prices. Elapsed times between the first and last JS callbacks for each price were 6.8, 3.7 and 7.7 ms. This measures delivery spread within one local browser, including its event loop. Clients on different networks may observe different delays or skip intermediate values under backpressure.
 
 ## Frontend
 
-Vite emitted 370,273 bytes in total, including 325,723 bytes of JavaScript across seven chunks. The stylesheet was 16,600 bytes raw and 4,873 bytes with the server's level-9 gzip. The WOFF2 font was 23,588 bytes and the technical SVG was 4,362 bytes. The separately embedded favicon and notices are outside these Vite totals.
+Vite emitted 377,224 bytes including 330,183 bytes of JavaScript across seven chunks. The stylesheet was 19,091 bytes raw and 5,342 bytes with level-9 gzip. The WOFF2 font was 23,588 bytes and the technical SVG was 4,362 bytes. The separately embedded favicon and notices are outside these Vite totals.
 
-Each row below used a fresh Chrome context. Sizes in bytes come from Resource Timing for JS modules only. The product row includes the visible island. Chrome's `transferSize` includes protocol overhead as reported by the browser.
+Each row used a fresh Chrome context. Sizes in bytes come from Resource Timing for JS modules only. The product row includes the visible island. Chrome's `transferSize` includes protocol overhead as reported by the browser.
 
 | Entry | Decoded JS | Encoded JS | JS transfer |
 | --- | ---: | ---: | ---: |
-| `/` | 66,020 | 19,884 | 20,484 |
-| `/products/example-product` | 285,135 | 87,956 | 89,456 |
-| `/admin` | 258,726 | 82,147 | 83,347 |
+| `/` | 67,581 | 20,139 | 20,439 |
+| `/products/example-product` | 286,736 | 88,213 | 89,413 |
+| `/admin` | 325,765 | 101,983 | 103,183 |
 
-The root requested HTMX, navigation and metadata code. React stayed out of that initial graph. The product imported React and the counter. The SPA skipped HTMX. Cold entry sizes overlap because the entries reuse chunks.
+The public entry grew by 255 encoded bytes from the previous build. It still loads one script without React. Direct workspace entry now includes shared navigation so that a user can leave for a public page without a full reload. This increases cold workspace JS by 19,836 encoded bytes. The browser reuses those modules across views. No links trigger destination fetches on hover or focus.
 
 Chrome DevTools Protocol sampled the same product view after repeated trips to the list and back, following forced garbage collection.
 
 | Round trips | Documents | DOM nodes | JS listeners | Used JS heap, bytes |
 | ---: | ---: | ---: | ---: | ---: |
-| 5 | 3 | 420 | 177 | 3,045,640 |
-| 25 | 3 | 420 | 177 | 3,174,364 |
-| 45 | 3 | 420 | 177 | 3,219,628 |
+| 5 | 3 | 430 | 175 | 2,786,364 |
+| 25 | 3 | 430 | 175 | 2,921,960 |
+| 45 | 3 | 430 | 175 | 2,944,404 |
 
-DOM and listener counts stayed stable. The measured heap rose by 173,988 bytes between the first and last samples. These short runs cannot exclude slow leaks. Repeat under a longer workload when adding persistent state, subscriptions or large data.
+DOM and listener counts stayed stable. The measured heap rose by 158,040 bytes between the first and last samples. These short runs cannot exclude slow leaks.
 
 ## Verification record
 
-- `cargo fmt --check` and Clippy on all targets with warnings denied passed. The ordinary suite passed 15 tests, with the single opt-in PostgreSQL test run and passed separately against a temporary local PostgreSQL 19 cluster.
-- All 10 Playwright scenarios passed with embedded assets, with Vite and against the Windows release executable. A clean local clone also passed all 10 with port 34827 in dev, start and packaged modes.
-- `npm ci`, Oxlint, the Vite build and both Rust release targets succeeded. JavaScript and JSX are the requested source languages. The project contains no TypeScript source or type-check step.
-- `npm audit` reported zero vulnerabilities. RustSec cargo-audit scanned 189 locked packages against 1,711 loaded advisories without a finding. Review of the normal Cargo graph found PostgreSQL only and no TLS backend. Some transitive versions coexist because the WebSocket and PostgreSQL stacks use different compatible dependency ranges.
-- The Windows measurements do not predict Ubuntu performance. The [Ubuntu release workflow](../.github/workflows/ubuntu-release.yml) checks the published Linux executable independently.
+- `cargo fmt --check` and Clippy on all targets with warnings denied passed. The ordinary suite passed 18 tests. The opt-in database test also passed with a temporary local PostgreSQL 19 cluster.
+- All 16 Playwright scenarios passed with embedded debug assets, Vite and the Windows release executable. Browser coverage includes single-document navigation, destination loading, native transport links, session isolation and socket cleanup.
+- A clean checkout passed `npm ci`, Oxlint and the Vite build. All ten asset hashes matched. Both Rust release targets compiled. Windows tests verified standalone operation, flag precedence, invalid input, sibling and project configuration, and the embedded port.
+- `npm audit` reported zero vulnerabilities. RustSec cargo-audit scanned 189 locked packages against 1,712 advisories without a finding. The direct `getrandom` dependency uses the version already present through SQLx and provides operating-system randomness for demo session identifiers.
+- The [Ubuntu release workflow](../.github/workflows/ubuntu-release.yml) verifies the published Linux executable independently. All performance numbers above come from Windows.

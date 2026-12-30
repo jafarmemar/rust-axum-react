@@ -12,10 +12,11 @@ cargo test --locked
 
 | Location | Coverage |
 | --- | --- |
+| `src/framework/config.rs` | Port flag variants, invalid numbers and duplicate or unexpected arguments |
 | `src/framework/cache.rs` | Hits, misses, key, group and namespace isolation, clearing, bounded capacity, bypass, failed and cancelled loads, 64 concurrent callers, invalidation while loading |
 | `src/framework/head.rs` | Site, template and page precedence with independent language, direction, robots and Open Graph fields |
 | `tests/http.rs` | Tower requests, HTML variants, redirects, missing URLs, canonical origins, cache variation, SPA boundaries, JSON validation, body limits, scoped mutation, escaping, asset types, gzip and 304 responses |
-| `tests/websocket.rs` | Native TCP listener, origin rejection, text and binary echoes, peer close acknowledgement, oversized messages and graceful shutdown |
+| `tests/websocket.rs` | Real listener, origin and cookie rejection, public fan-out, private session isolation, invalid commands, echo, close acknowledgement, oversized messages and shutdown |
 | `tests/database.rs` | Startup without a URL, configured connection failure without secret disclosure and opt-in real database checks |
 
 ## PostgreSQL
@@ -49,12 +50,14 @@ npm test
 Remove-Item Env:TEST_SERVER
 ```
 
-The suite verifies content without JavaScript, an ordinary fragment swap, persistent layout, Back, Forward, refresh, navigation errors and loading states. It checks metadata inheritance, removal of old tags, RTL, LTR and browser-default attributes. Island tests cover delayed imports, repeated initialization, counter changes and socket closure when leaving a page. Both SPA families have direct link, refresh and router history checks. An intentionally intercepted HTTP 503 in the failure scenario may appear in the Vite log. Traces from failures stay under the ignored `test-results/` directory.
+The suite counts full document requests while moving from a Persian article to both workspaces and back. It exercises Back, Forward, multi-entry history jumps, deep links, refresh, failed requests, delayed imports, keyboard activation, native API clicks and links that must bypass HTMX. It checks that hovering or focusing a workspace link makes no destination requests. Other checks cover metadata inheritance, independent titles for slugs, obsolete tags, RTL, LTR, browser-default attributes and public pages without JavaScript.
+
+The live tests open two tabs in one browser context and a third tab in an independent context. They compare live prices, mutate each session separately, reload and verify socket shutdown on navigation. Vite's own development connection is excluded. An intentionally intercepted HTTP 503 in the failure scenario may appear in the Vite log. Traces from failures stay under the ignored `test-results/` directory.
 
 ## Review and release
 
 - Run `npm audit`, `cargo tree --locked -e normal` and `cargo audit` with RustSec's cargo-audit installed. Confirm that only the PostgreSQL driver is compiled.
 - Run `npm run build:frontend` to inspect chunk boundaries. Confirm the plain SSR entry has no eager React import and the React Router chunk stays in the workspaces.
-- Run `npm run build` then `npm run bench`. The benchmark makes real requests to a temporary copy of the binary. The [report](performance.md) describes the workload and caveats.
+- Run `npm run build` then `npm run bench`. The benchmark makes real requests to a temporary copy of the binary. It also checks three shared prices across 128 simultaneous Chrome WebSockets. The [report](performance.md) describes the workload and caveats.
 - For a port change, edit `config.json` in a clean checkout, then rerun the suite with `TEST_SERVER` set to `npm run dev`, `npm start` and the newly packaged executable. The Playwright base address follows the configured port.
 - The [release workflow](../.github/workflows/ubuntu-release.yml) verifies the actual Linux download. Check the workflow result and asset hashes for each tag.

@@ -2,7 +2,7 @@
 
 A small Rust reference application for building HTML-first sites. **Strata** is the sample UI. Axum serves pages, JSON, WebSockets and compiled assets from a single executable per platform. PostgreSQL is optional.
 
-Public pages have real HTML before JavaScript runs. HTMX replaces the main region on internal navigation. Only pages with interactive islands import React. Two separate URL families demonstrate React Router and direct deep links.
+Public pages have real HTML before JavaScript runs. Follow ordinary links between public pages, the live demo and either React workspace without reloading the document. HTMX replaces the main region. React Router handles inner workspace links. No destination is prefetched on page load, hover or focus.
 
 ## Quick start
 
@@ -17,7 +17,7 @@ npm run dev
 
 Open [127.0.0.1:3000](http://127.0.0.1:3000). Stop the process with Ctrl+C. No database, migrations or environment file are needed.
 
-Edit [config.json](config.json) to change `port` or the commands behind the npm scripts. Axum uses the same port for development, start and both release binaries. `vitePort` is the separate loopback port for development assets. Restart development or rebuild after editing the port. No domain or base URL setting is required.
+Edit [config.json](config.json) to change `port` or the commands behind the npm scripts. Axum uses the same port for development, start and both release binaries by default. `vitePort` is the separate loopback port for development assets. Restart after editing the port. No domain or base URL setting is required.
 
 | Command | Result |
 | --- | --- |
@@ -38,14 +38,17 @@ Restart `npm run dev` after changing Rust or Askama templates. Vite handles fron
 | --- | --- |
 | `/` and `/about` | Site metadata fallback and an Askama template override |
 | `/blog/on-demand` and `/blog/fa` | A shared article template with English and Persian language and direction |
+| `/blog/navigation` and `/products/module-42` | Per-record metadata titles independent of the visible heading |
 | `/products` | A bounded sample from a virtual catalogue |
 | `/products/example-product` and `/products/module-1000000` | On-demand SSR, separate full and partial caches and a visible React island |
 | `/admin/settings` and `/account/settings` | Independent SPA roots, nested routes and JSON loading |
 | `/api/products?offset=10&limit=5` | Validated pagination |
 | `/api/settings` | Cached JSON and cached source data |
-| `/live` and `/ws` | Browser demo and same-origin WebSocket echo |
+| `/live` | Shared simulated price, session quantity, chart and optional echo |
+| `/ws/public` and `/ws/private` | Read-only price stream and per-session quantity updates |
+| `/ws` | Same-origin WebSocket echo |
 
-These are public examples. The admin path has no authentication. Do not place private operations behind it without adding authorization.
+Try `/live` in two tabs and a separate private window. Change the quantity in one tab. Its sibling updates immediately while the private window keeps its own quantity. All three receive the same simulated price. The demo uses an anonymous, one-hour browser session. The admin paths are public. Use authenticated identities and authorization for real account data.
 
 ## Production
 
@@ -63,12 +66,18 @@ Windows x64 builds both executables. A Linux checkout builds the Linux executabl
 
 ```powershell
 .\build\rust-axum-react-x64.exe
+# Override for this run
+.\build\rust-axum-react-x64.exe -p 8080
 ```
 
 ```sh
 chmod +x build/rust-axum-react-x86_64
 ./build/rust-axum-react-x86_64
+# Override for this run
+./build/rust-axum-react-x86_64 --port 8080
 ```
+
+Run one command at a time. Both executables accept `-p 8080`, `--port 8080` and `--port=8080`. Without an override, the binary looks for `config.json` beside itself, then in the parent of its `build/` directory. If neither exists, it uses the port embedded at build time (3000 in this release). A runtime config only needs `{"port":8080}`.
 
 Both listen on loopback HTTP. Put a local NGINX instance in front for public hosting and TLS. No Node, npm, Vite, template directory, static directory or configuration file is needed at runtime. See [build and deployment](docs/deployment.md) for the proxy contract, build inputs and release checks.
 

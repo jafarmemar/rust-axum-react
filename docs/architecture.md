@@ -6,7 +6,7 @@ A single crate gives the executable one ownership boundary. `main.rs` reads runt
 HTTP request
   ├─ /assets/{name}                    embedded bytes
   ├─ /api/*                            JSON handlers ───┐
-  ├─ /ws                               socket session  │
+  ├─ /ws, /ws/public, /ws/private      socket sessions │
   ├─ /admin/* or /account/*            React shell      │
   └─ public routes                     Askama views ────┤
                                                         ↓
@@ -21,9 +21,9 @@ Each request clones an `Arc<App>`. The state contains shared services, head defa
 
 | Need | Registration | Client behavior |
 | --- | --- | --- |
-| Public document | `app/pages.rs` with `get(handler)` | A full page on direct access, a fragment on boosted links |
+| Public document | `app/pages.rs` with `get(handler)` | A full page on direct access, a fragment on internal HTML links |
 | Small interactive area | An island host inside a public template | React mounts only that subtree |
-| Independent client workspace | `workspace("/account", "Account")` | Axum serves the shell on refresh and React Router handles inner navigation |
+| Independent client workspace | `workspace("/account", "Account")` | Same HTML navigation contract as public pages, React Router for inner links |
 | Data endpoint | `app/api.rs` nested at `/api` | JSON status and body |
 | Persistent duplex transport | `/ws` in `lib.rs` | Axum owns an upgraded session |
 
@@ -45,11 +45,23 @@ Separate authenticated methods with Axum's `route_layer` on their own router and
 
 ## Add a WebSocket
 
-Register another explicit path, for example `.route("/ws/updates", get(updates))`, and reuse the policy in `app/websocket.rs`. For several message types on one connection, define a tagged Serde payload and reject invalid messages before dispatch. The demo simply echoes text and binary data.
+Open `/live` for a working example. Its public and private connections start when the live component mounts. The optional echo loads when its section becomes visible. Leaving the page closes the connections.
+
+| Path | Client input | Server output |
+| --- | --- | --- |
+| `/ws/public` | Read-only | Current simulated price in integer cents, then one update per second for all subscribers |
+| `/ws/private` | Text `+1` or `-1` | Current quantity (0–9999) and changes for every tab in the same session |
+| `/ws` | Text or binary | The same message on the originating socket |
+
+`app/live.rs` owns the public publisher and session registry. One Tokio watch channel distributes a preformatted price. The producer sleeps without a timer while there are no subscribers. A separate watch channel per session applies quantity mutations atomically. Slow receivers see the latest value and may skip intermediate values. The client keeps 32 chart points and calculates the example total from its two current values. For an ordered ledger, persist events and implement replay separately.
+
+`/live` creates a one-hour, opaque HttpOnly cookie on a full or partial visit. A private upgrade looks up the cookie in the server registry. Missing, duplicate, unknown and expired tokens fail with 401. A URL parameter cannot select another user. The process holds at most 1,024 session entries. When full, it evicts the oldest inactive entry. Reloading within the session restores the current quantity. A server restart clears demo sessions.
+
+For real accounts, authorize upgrades against the authenticated user and route service updates to that user's channel. Do not accept client-supplied recipient IDs. Multiple processes require a shared identity store and an update transport between instances. To add a channel, register its exact route in `lib.rs`, extend `Channel::open` and define allowed commands and updates in `app/websocket.rs`.
 
 - Reject missing, duplicate or mismatched origins on a valid upgrade. Browser clients use `new WebSocket('/ws')`. A non-browser client must set the exact HTTP origin. This is a browser boundary. Use real authentication for privileged operations.
-- Reserve a permit before upgrading. At most 256 sessions can run. Frames and messages are limited to 16 KiB, the read buffer starts at 4 KiB and the write buffer is capped at 32 KiB.
-- Each session receives one message and awaits one send. A slow write gets three seconds. Idle reads time out after 60 seconds. Ping and pong handling uses the WebSocket implementation. If adding fan-out, use a bounded channel and define behavior for lagging consumers.
+- Reserve a permit before upgrading. At most 256 simultaneous sockets can run across all paths. Frames and messages are limited to 16 KiB, the read buffer starts at 4 KiB and the write buffer is capped at 32 KiB.
+- Each socket awaits its own sends with a three-second deadline. Streams ping every 25 seconds. Idle reads time out after 60 seconds. The private socket also ends when its session expires.
 - Ctrl+C or Unix SIGTERM triggers the watch channel. Axum stops accepting requests, sessions send a going-away close and the server waits for permits and pool closure. Shutdown has a 12-second deadline.
 
 ## Reuse the base

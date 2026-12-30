@@ -32,6 +32,18 @@ async fn contact(Shared(app): Shared<State>, view: View) -> Page {
 
 For a dynamic family follow `product` or `article`. Extract `Path(slug)`, validate it, get one model, return the actual 404 view if missing and build the canonical path from the model. The same template works for newly added records. Never concatenate untrusted HTML. Askama escapes data in text and quoted attributes, including JSON props. Only `Document<T: Template>` renders a typed subtemplate with `safe`.
 
+### Set a title per slug
+
+Set `meta_title` alongside the record's visible heading. The `page_title` helper in `src/app/pages.rs` passes this full title to `Meta.head.title`. A missing or blank value falls back to the heading followed by ` · Strata`. The Open Graph title follows that result unless explicitly overridden. No changes to the URL, template, visible heading or JSON schema are necessary.
+
+| Record | Visible heading | Document and Open Graph title |
+| --- | --- | --- |
+| `/products/module-42` | Module 42 | Module 42 specifications · Strata |
+| `/products/module-43` | Module 43 | Module 43 · Strata |
+| `/blog/navigation` | Following a link | How internal links work · Strata |
+
+For database-backed products, read the optional title with the existing record. After editing a cached title invalidate both document and fragment entries for that record. See [cache invalidation](data.md).
+
 ## Override one tag at a time
 
 | Precedence, highest first | Location | Example |
@@ -59,10 +71,13 @@ Head {
 
 ## Navigation
 
-- The layout boosts ordinary links, synchronizes requests on `#content` and swaps its children. The header and footer persist. The main region gets keyboard focus and the window scrolls up. Pending navigation sets `aria-busy`. Failed requests keep the current page and show an alert. A direct missing URL returns an HTML 404.
+- Use a normal `<a href="/admin/settings">Settings</a>` in an Askama template or JSX for links crossing workspaces and public pages. `frontend/site.js` delegates same-origin HTML clicks to `htmx.ajax`. Within a workspace use React Router's `Link` or `NavLink`. Those links handle their own click first. No additional routing configuration is required on a link.
+- Requests synchronize on `#content` and swap its children. The header and footer persist. The main region gets keyboard focus and the window scrolls up. Pending navigation sets `aria-busy`. Failed requests keep the current page and show an alert. A direct missing URL returns an HTML 404.
 - `HX-Request: true` selects a fragment unless `HX-History-Restore-Request` is true. Both headers are listed in `Vary`. The full response is available at the same URL with JavaScript off.
 - `hx-history-elt` scopes snapshots to the main element. HTMX stores up to eight snapshots. An island host disables snapshots for that page to avoid restoring a copy of live React DOM. On a history miss, the server sends a full document and HTMX extracts the main region. On a restore failure the browser reloads the URL.
-- Use `hx-boost="false"` on links to JSON, downloads, external sites or a client workspace. Keep sensitive pages out of HTMX history even with `Cache-Control: no-store`. Browser history and HTTP caching are separate mechanisms.
+- Inner React Router entries retain their history state. Back and Forward within a mounted family keep its root alive. Crossing families restores the destination through HTMX. Leaving the view unmounts its React roots and ends their effects. Local widget state is recreated on the next mount. Store data that must outlive a view in the application or its session.
+- The HTML page `/live` participates in navigation. The transports `/api`, `/ws` and their descendants, assets, external URLs, downloads, local fragment jumps, new tabs and modified clicks keep native behavior. Use `hx-boost="false"` for any additional non-HTML destination. Keep sensitive pages out of HTMX history even with `Cache-Control: no-store`.
+- Loading, hovering and focusing a link do not fetch its destination. Vite module preload is disabled. A workspace imports React Router only once its host is present. Live and counter code stay in separate modules.
 
 ## Add an island
 
@@ -81,7 +96,7 @@ An island module validates inputs, calls `createRoot(host)`, renders a component
 
 ## Add a workspace
 
-Register another `workspace("/team", "Team")` in `pages::routes`. It handles the exact path, trailing slash and nested paths. Update the family selection and route declarations in `frontend/apps/main.jsx`. Each document mounts one browser router at the supplied basename. The shell sets `noindex` and serializes its resolved defaults. The `pages` map overrides individual route fields, including `names`, `properties`, `lang` and `dir`. React updates tags on client navigation. Deep links initially receive the family shell. Unknown inner routes show a client-side missing view with shell status 200.
+Register another `workspace("/team", "Team")` in `pages::routes`. It handles the exact path, trailing slash and nested paths. Update the family selection and route declarations in `frontend/apps/main.jsx`. The shared document includes a workspace heading and an isolated `#app` host. Each mounted workspace uses one browser router at the supplied basename. The shell sets `noindex` and serializes its resolved defaults. The `pages` map overrides individual route fields, including `names`, `properties`, `lang` and `dir`. React updates tags on client navigation. Deep links initially receive the family shell. Unknown inner routes show a client-side missing view with shell status 200.
 
 ## Styling
 

@@ -17,7 +17,7 @@ Start with these guides when changing the corresponding boundary.
 - Use SSR for indexable content. Register a GET handler in `src/app/pages.rs`, derive `Template` on its Rust view model and implement `PageTemplate`. Call `view.page` with `Meta`. Fetch one record per detail page or a bounded list.
 - Place shared markup in `templates/components/`. Preserve automatic HTML escaping. The layout's `content|safe` accepts only an already typed Askama template. Never pass raw database values through `safe`.
 - Global defaults live in `App::new`. A template's `HEAD` overrides individual fields. A request's `Meta.head` has final priority. Preserve omitted `lang` and `dir`. Test metadata on direct requests, swaps and restoration.
-- Keep SSR anchors usable without JavaScript. Keep the persistent header outside `#content`. Disable boosting on links leaving SSR. Respect HTMX history restores, response variants and the head synchronization code.
+- Keep SSR anchors usable without JavaScript. Keep the persistent header outside `#content`. Use ordinary anchors for links between HTML views and React Router links within a workspace. Preserve click-only HTMX navigation, history, response variants and head synchronization. Leave API, WebSocket transports, downloads and external links to the browser. Avoid preloading destinations.
 - Use an island for a small interactive region. Register a literal dynamic import in `frontend/islands/index.js`, validate props and return the `createRoot` root. Use `hx-disable` and `hx-history="false"` on the host. Cancel observers, effects, fetches and sockets when removed. Do not hydrate Askama HTML.
 - Use a new `workspace` registration only for a client-owned route family. Add the family and its routes in `frontend/apps/main.jsx`. Keep `/api`, `/ws` and `/assets` outside SPA fallbacks. Test direct deep links and reload.
 - Write JavaScript and JSX. Use Tailwind utilities and the shared theme. Keep complete utility names in the scanned sources. Avoid extra bundles for plain HTML.
@@ -33,7 +33,7 @@ Start with these guides when changing the corresponding boundary.
 
 ## Build, security and verification
 
-- `config.json` is trusted build input. Keep the application port consistent. Do not add a required public URL or a TLS listener. Preserve loopback binding and proxy header validation. Keep credentials in process environment variables.
+- `config.json` is trusted build input. Keep the application port consistent and preserve runtime `-p` and `--port` overrides. Runtime JSON supplies only a port. Do not add a required public URL or a TLS listener. Preserve loopback binding and proxy header validation. Keep credentials in process environment variables.
 - Keep headers, CSP, body limits, request timeouts, origin checks and generic client errors intact. Avoid logging tokens, query strings, payloads, raw SQL errors and connection strings. The demo mutation is opt-in and local.
 - Prefer existing standard APIs. Justify new dependencies and features against runtime cost and maintenance. Review lockfile changes and run dependency audits. Commit both lockfiles. Do not commit generated assets, binaries, environment files or credentials.
 - Run `npm ci` on clean checkouts. Run `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `npm run lint` and `npm test`. Use the isolated PostgreSQL test when changing data access.
