@@ -1,0 +1,12 @@
+<header class="border-b border-line bg-white"><div class="wrap bar">
+  {% include "components/brand.html" %}
+  <nav aria-label="Main">
+    <a href="/" data-nav="home">Overview</a>
+    <a href="/products" data-nav="products">Products</a>
+    <a href="/blog/on-demand" data-nav="journal">Journal</a>
+    <a href="/about" data-nav="about">About</a>
+  </nav>
+  {% if doc.api %}<a class="workspace" href="{% if doc.signed %}/admin{% else %}/workspace{% endif %}">Workspace {% include "components/arrow.html" %}</a>
+  {% else if doc.signed %}<a class="workspace" href="/profile">Profile {% include "components/arrow.html" %}</a>{% endif %}
+  <a class="workspace back-to-site" href="/">Back to site {% include "components/arrow.html" %}</a>
+</div></header>

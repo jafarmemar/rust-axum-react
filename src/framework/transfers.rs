@@ -179,7 +179,12 @@ async fn authorize(State(store): State<Arc<Store>>, request: Request, next: Next
         return Status::FORBIDDEN.into_response();
     }
     let mut credentials = headers.get_all(header::AUTHORIZATION).iter();
-    if credentials.next() != Some(&store.secret) || credentials.next().is_some() {
+    if !credentials
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| super::auth::matches(store.secret.to_str().unwrap(), v))
+        || credentials.next().is_some()
+    {
         return (Status::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Bearer")]).into_response();
     }
     next.run(request).await

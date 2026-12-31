@@ -1,8 +1,8 @@
 # rust-axum-react
 
-A small Rust reference application for building HTML-first sites. **Strata** is the sample UI. Axum serves pages, JSON, WebSockets and compiled assets from a single executable per platform. PostgreSQL is optional.
+A modular Rust starter for sites, APIs and WebSocket services. **Strata** is the sample UI. Axum serves pages, JSON, WebSockets and compiled assets from a single executable per platform. PostgreSQL is optional.
 
-Public pages have real HTML before JavaScript runs. Follow ordinary links between public pages, the live demo and either React workspace without reloading the document. HTMX replaces the product outlet for catalogue links and the main region when crossing layouts. React Router handles inner workspace links. No destination is prefetched on page load, hover or focus.
+Public pages have real HTML before JavaScript runs. Follow ordinary links between public pages, the live demo and any React workspace without reloading the document. HTMX replaces the product outlet for catalogue links and the main region when crossing layouts. React Router handles inner workspace links. No destination is prefetched on page load, hover or focus.
 
 ## Quick start
 
@@ -32,6 +32,27 @@ Edit [config.json](config.json) to change `port`, `workerThreads` or the command
 
 Restart `npm run dev` after changing Rust or Askama templates. Vite handles frontend changes, including CSS hot updates. There is no TypeScript toolchain or React server runtime.
 
+## Choose a server
+
+The default build includes all examples. Set these booleans in [config.json](config.json) and restart. For a deployed binary use a sibling file. A missing key inherits the build default.
+
+| Service | `html` | `api` | `webSockets` | `authentication` |
+| --- | --- | --- | --- | --- |
+| Public site with islands | true | false | false | false |
+| JSON only | false | true | false | false |
+| WebSockets only | false | false | true | false |
+| JSON and WebSockets | false | true | true | false |
+| Private API and sockets | false | true | true | true |
+| Complete example | true | true | true | true |
+
+```json
+{"html":false,"api":true,"webSockets":true,"authentication":false,"port":3000}
+```
+
+With HTML off, `npm run dev` skips Vite. Build directly with `cargo build --release --locked --no-default-features` to omit frontend assets without installing Node. A source build with `html: false` also skips the asset pipeline. Rebuild with the frontend enabled to add HTML back. The two official executables can turn HTML off at runtime. Select at least one transport.
+
+An API-only server has no HTML fallbacks. Socket-only clients send a matching HTTP Origin on upgrade. The sample private quantity receives its anonymous cookie on the upgrade when HTML is off. The signed socket needs an existing account session. Enable the API for standalone login. The React workspaces use the JSON API and are registered when both HTML and API are on. Disabling authentication removes private routes. The public workspace stays available. Omit `DATABASE_URL` for no PostgreSQL, and omit both file variables for no storage. See [authentication](docs/auth.md) and [the regression audit](docs/audit.md).
+
 ## Try the routes
 
 | URL | Example |
@@ -41,6 +62,9 @@ Restart `npm run dev` after changing Rust or Askama templates. Vite handles fron
 | `/blog/navigation` and `/products/module-42` | Per-record metadata titles independent of the visible heading |
 | `/products` and `/products?page=2` | Persistent catalogue note, responsive images, incremental HTML and crawlable pagination |
 | `/products/example-product` and `/products/module-1000000` | On-demand SSR, separate full and partial caches and a visible React island |
+| `/workspace` | Public React workspace with Settings, Catalogue and Files |
+| `/login` and `/profile` | Server-side session and role-aware links |
+| `/ws/account` | Session and permission checked before upgrade |
 | `/admin/settings` and `/account/settings` | Independent SPA roots, nested routes and JSON loading |
 | `/admin/catalogue` and `/account/catalogue` | JSON batches with manual or automatic loading and retry |
 | `/admin/files` and `/account/files` | Optional authenticated streaming with progress and cancellation |
@@ -50,7 +74,7 @@ Restart `npm run dev` after changing Rust or Askama templates. Vite handles fron
 | `/ws/public` and `/ws/private` | Read-only price stream and per-session quantity updates |
 | `/ws` | Same-origin WebSocket echo |
 
-Try `/live` in two tabs and a separate private window. Change the quantity in one tab. Its sibling updates immediately while the private window keeps its own quantity. All three receive the same simulated price. The demo uses an anonymous, one-hour browser session. The admin paths are public. Use authenticated identities and authorization for real account data.
+Try `/live` in two tabs and a separate private window. Change the quantity in one tab. Its sibling updates immediately while the private window keeps its own quantity. All three receive the same simulated price. The demo uses an anonymous, one-hour browser session. Admin and account pages require a provisioned identity. Use the [local demo instructions](docs/auth.md#try-a-local-account) or open `/workspace` without signing in.
 
 ## Production
 
@@ -64,7 +88,7 @@ Windows x64 builds both executables. A Linux checkout builds the Linux executabl
 | Platform | Executable |
 | --- | --- |
 | Windows x64 | `build/rust-axum-react-x64.exe` |
-| Ubuntu x86_64 for Intel or AMD | `build/rust-axum-react-x86_64` |
+| Linux x86_64 for Intel or AMD (musl) | `build/rust-axum-react-x86_64` |
 
 ```powershell
 .\build\rust-axum-react-x64.exe
@@ -81,15 +105,15 @@ chmod +x build/rust-axum-react-x86_64
 
 Run one command at a time. Both executables accept `-p 8080`, `--port 8080` and `--port=8080`. The binary reads `config.json` beside itself or at the repository root for a packaged `build/` path. For example, `{"port":8080,"workerThreads":2}` uses two workers when available. Port flags override the port and keep the worker setting. A standalone binary defaults to the embedded port (3000 here) and automatic workers.
 
-Both listen on loopback HTTP. Put a local NGINX instance in front for public hosting and TLS. No Node, npm, Vite, template directory, static directory or configuration file is needed at runtime. See [build and deployment](docs/deployment.md) for the proxy contract, build inputs and release checks.
+The default is loopback HTTP. Use [local NGINX or Cloudflare Tunnel](docs/deployment.md#reverse-proxy-contract) for public traffic. No Node, npm, Vite, template directory, static directory or configuration file is needed at runtime. See [build and deployment](docs/deployment.md) for the proxy contract, build inputs and release checks.
 
 ## Store files outside the executable
 
-Set `FILE_ROOT` to an existing dedicated absolute directory such as `/srv/strata/files` or `D:\StrataData\files` and supply a random `FILE_TOKEN` through the server environment. Restart, open `/admin/files` and enter the token. Both uploads and downloads use that directory across deployments. With both variables absent the transfer API is disabled. See [file transfers](docs/transfers.md) for permissions, cURL, quotas, resume and NGINX.
+Set `FILE_ROOT` to an existing dedicated absolute directory such as `/srv/strata/files` or `D:\StrataData\files` and supply a random `FILE_TOKEN` through the server environment. Restart, open `/workspace/files` and enter the token. Both uploads and downloads use that directory across deployments. With both variables absent the transfer API is disabled. See [file transfers](docs/transfers.md) for permissions, cURL, quotas, resume and NGINX.
 
 ## Optional database and testing
 
-Set `DATABASE_URL` in the process environment for local PostgreSQL. SQLx establishes a bounded pool and fails startup if the configured connection fails. The sample reads one public setting without application tables. The current build has no PostgreSQL TLS transport. See [data and caching](docs/data.md) for settings, transactions and safe invalidation.
+Set `DATABASE_URL` in the process environment for local PostgreSQL. SQLx establishes a bounded pool and fails startup if the configured connection fails. The public example reads one setting without application tables. For database-backed sign-in first apply [the auth schema](src/framework/database/auth.sql). The current build has no PostgreSQL TLS transport. See [data and caching](docs/data.md) for settings, transactions and safe invalidation.
 
 ```sh
 cargo fmt --check
@@ -107,10 +131,12 @@ Run `node scripts/test-postgres.mjs` for the separate real PostgreSQL test if `i
 | Path | Responsibility |
 | --- | --- |
 | `src/main.rs`, `src/lib.rs` | Startup, router composition, limits and graceful shutdown |
-| `src/framework/` | Generic rendering, head resolution, HTTP policy, assets, cache and SQLx setup |
-| `src/app/` | Route handlers, examples, services, repositories and socket sessions |
-| `templates/` | Shared layouts, HTML components and page bodies |
-| `frontend/` | JavaScript, JSX, islands, workspaces, Tailwind CSS and local artwork |
+| `src/framework/` | Reusable HTTP, rendering, cache, storage and authentication infrastructure |
+| `src/framework/database/` | Shared SQLx pool setup and optional authentication schema |
+| `src/app/pages/`, `src/app/api.rs` | Blog, products, workspaces and public JSON |
+| `src/app/access/`, `src/app/websocket/` | Sign-in forms, account and admin APIs, live session state |
+| `templates/` | Layouts, components, pages grouped by route family and shared error views |
+| `frontend/` | Browser helpers in `lib/`, React views in `apps/pages/`, reusable components, islands and Tailwind |
 | `scripts/`, `build.rs` | Commands, Vite integration, packaging and measurements |
 | `tests/` | Rust integration and Playwright coverage |
 

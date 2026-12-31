@@ -1,12 +1,12 @@
-use crate::framework::assets::DEFAULT_PORT;
+include!(concat!(env!("OUT_DIR"), "/defaults.rs"));
 use serde::Deserialize;
 use std::{
     env, fs, io,
-    net::{Ipv4Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     path::Path,
 };
 
-const USAGE: &str = "Usage: rust-axum-react [-p PORT | --port PORT | --port=PORT] (1-65535)";
+const USAGE: &str = "Usage: rust-axum-react [-p PORT | --port PORT | --port=PORT] (1-65535) or --hash-password (stdin)";
 
 fn port_arg(args: &[String]) -> Result<Option<u16>, &'static str> {
     let value = match args {
@@ -44,13 +44,45 @@ impl Workers {
     }
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Routes {
+    pub html: bool,
+    pub api: bool,
+    pub web_sockets: bool,
+}
+
+impl Default for Routes {
+    fn default() -> Self {
+        Self {
+            html: FRONTEND,
+            api: DEFAULT_API,
+            web_sockets: DEFAULT_WS,
+        }
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Runtime {
+    #[serde(flatten)]
+    routes: Routes,
+    #[serde(default = "default_auth")]
+    authentication: bool,
+    #[serde(default = "loopback")]
+    host: IpAddr,
     #[serde(default = "embedded_port")]
     port: u16,
     #[serde(default)]
     worker_threads: Workers,
+}
+
+fn default_auth() -> bool {
+    DEFAULT_AUTH
+}
+
+fn loopback() -> IpAddr {
+    IpAddr::V4(Ipv4Addr::LOCALHOST)
 }
 
 fn embedded_port() -> u16 {
@@ -72,15 +104,19 @@ impl Runtime {
         };
         for location in std::iter::once(dir).chain(project) {
             match fs::read(location.join("config.json")) {
-                Ok(data) => return serde_json::from_slice(&data)
-                    .map_err(|_| "invalid config.json: expected a numeric port and non-negative integer workerThreads"),
+                Ok(data) => return serde_json::from_slice(&data).map_err(
+                    |_| "invalid config.json: check host, port, workerThreads and feature switches",
+                ),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
                 Err(_) => return Err("cannot read config.json"),
             }
         }
         Ok(Self {
+            authentication: DEFAULT_AUTH,
+            routes: Routes::default(),
+            host: loopback(),
             port: DEFAULT_PORT,
-            ..Self::default()
+            worker_threads: Workers::default(),
         })
     }
 }
@@ -91,8 +127,15 @@ pub struct Config {
     pub demo_writes: bool,
 }
 
+pub struct Startup {
+    pub config: Config,
+    pub workers: Workers,
+    pub authentication: bool,
+    pub routes: Routes,
+}
+
 impl Config {
-    pub fn from_env() -> Result<Option<(Self, Workers)>, &'static str> {
+    pub fn from_env() -> Result<Option<Startup>, &'static str> {
         let args = env::args_os()
             .skip(1)
             .map(|s| s.into_string().map_err(|_| USAGE))
@@ -107,12 +150,16 @@ impl Config {
         }
         let cli = port_arg(&args)?;
         let exe = env::current_exe().map_err(|_| "cannot locate executable")?;
-        let file = Runtime::read(exe.parent().ok_or("missing executable directory")?)?;
+        let mut file = Runtime::read(exe.parent().ok_or("missing executable directory")?)?;
+        file.routes.html &= FRONTEND;
+        if !file.routes.html && !file.routes.api && !file.routes.web_sockets {
+            return Err("enable at least one of html, api or webSockets");
+        }
         if file.port == 0 {
             return Err("config.json needs a numeric port in 1-65535");
         }
         let port = cli.unwrap_or(file.port);
-        let vite = if cfg!(debug_assertions) {
+        let vite = if file.routes.html && cfg!(debug_assertions) {
             env::var("VITE_DEV")
                 .ok()
                 .map(|value| value.parse::<u16>())
@@ -121,14 +168,17 @@ impl Config {
         } else {
             None
         };
-        Ok(Some((
-            Self {
-                bind: (Ipv4Addr::LOCALHOST, port).into(),
+        let bind = SocketAddr::new(file.host, port);
+        Ok(Some(Startup {
+            config: Self {
+                bind,
                 vite,
                 demo_writes: env::var("DEMO_WRITES").as_deref() == Ok("1"),
             },
-            file.worker_threads,
-        )))
+            workers: file.worker_threads,
+            authentication: file.authentication,
+            routes: file.routes,
+        }))
     }
 }
 

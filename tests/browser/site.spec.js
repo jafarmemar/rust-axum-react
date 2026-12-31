@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './signed-in.js'
 
 test('partial navigation preserves layout, metadata and history across a live island', async ({ page }) => {
   const requests = []
@@ -141,7 +141,7 @@ test('the live HTML page swaps in and releases its sockets on workspace entry', 
   await page.getByText('Send', { exact: true }).click()
   await expect(page.locator('[data-island=echo] output')).toHaveText('<b>echo</b>')
   const closed = Promise.all(sockets.map(ws => ws.waitForEvent('close', { timeout: 3000 })))
-  await page.getByRole('link', { name: 'Workspace' }).click()
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
   await closed
   await expect(page.locator('h1')).toHaveText('Admin workspace')
   await page.getByText('Back to site').click()
@@ -202,7 +202,7 @@ test('article, admin, account and public history share one document without prel
   page.on('request', request => requests.push(request))
   await page.goto('/blog/fa')
   await page.locator('header').evaluate(el => { el.dataset.original = 'yes' })
-  const entry = page.getByRole('link', { name: 'Workspace' })
+  const entry = page.getByRole('link', { name: 'Workspace', exact: true })
   await entry.hover()
   await entry.focus()
   await expect(page.locator('link[rel~=preload], link[rel~=modulepreload], link[rel~=prefetch]')).toHaveCount(0)
@@ -273,7 +273,7 @@ test('a late workspace module cannot replace the next page', async ({ page }) =>
   await page.getByText('Back to site').click()
   await expect(page).toHaveTitle('Strata')
   resume()
-  await page.getByRole('link', { name: 'Workspace' }).click()
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
   await expect(page.locator('h1')).toHaveText('Admin workspace')
   await expect(page.locator('#app')).toHaveCount(1)
   await expect(page.locator('output')).toHaveText('3')

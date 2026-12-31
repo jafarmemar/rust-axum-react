@@ -15,7 +15,8 @@ cargo test --locked
 | `src/framework/config.rs` | Worker selection and clamping, invalid configuration, port flags and unexpected arguments |
 | `src/framework/cache.rs` | Hits, misses, key, group and namespace isolation, clearing, bounded capacity, bypass, failed and cancelled loads, 64 concurrent callers, invalidation while loading |
 | `src/framework/head.rs` | Site, template and page precedence with independent language, direction, robots and Open Graph fields |
-| `tests/http.rs` | Tower requests, HTML variants, redirects, missing URLs, canonical origins, cache variation, SPA boundaries, JSON validation, body limits, scoped mutation, escaping, asset types, gzip and 304 responses |
+| `tests/modes.rs` | Actual API-only, WebSocket-only and combined processes without HTML, Node, authentication or PostgreSQL. Repeat with `cargo test --locked --no-default-features --test modes` |
+| `tests/http.rs` | Startup combinations, loopback and remote headers, Tower requests, HTML variants, redirects, missing URLs, canonical origins, cache variation, SPA boundaries, JSON validation, body limits, scoped mutation, escaping, asset types, gzip and 304 responses |
 | `tests/transfers.rs` | Credentials, origin, private IDs, quota, cancellation cleanup, timeout, malformed batches, HEAD, If-Range, 206, 416 and deletion |
 | `tests/websocket.rs` | Real listener, origin and cookie rejection, public fan-out, private session isolation, invalid commands, echo, close acknowledgement, oversized messages and shutdown |
 | `tests/database.rs` | Startup without a URL, configured connection failure without secret disclosure and opt-in real database checks |
@@ -28,9 +29,9 @@ When the PostgreSQL utilities are on PATH, run the isolated test as an ordinary 
 node scripts/test-postgres.mjs
 ```
 
-The script selects an available loopback port, creates a temporary cluster under `target/` with a random password, runs the ignored test, stops the temporary instance and removes its data. It does not use or modify an installed PostgreSQL service. The test checks a bounded SQLx pool, concurrent parameterized reads, transaction commit and rollback, statement timeout configuration, data cache reuse and the error path after pool closure.
+The script selects an available loopback port, creates a temporary cluster under `target/` with a random password, runs both ignored tests, stops the temporary instance and removes its data. It does not use or modify an installed PostgreSQL service. The test checks a bounded SQLx pool, concurrent parameterized reads, transaction commit and rollback, statement timeout configuration, data cache reuse and the error path after pool closure.
 
-Alternatively set `TEST_DATABASE_URL` to an existing test database and run `cargo test --locked --test database -- --ignored`. The test needs no business tables.
+The second test installs [auth.sql](../src/framework/database/auth.sql) in this temporary cluster, exercises real logins, role and permission edits, notifications and revocation. Set `TEST_QUERY_COUNTS=1` before launching the script if pg_stat_statements is installed. On an existing test database only run `cargo test --locked --test database postgres_pool_concurrent_queries_and_transactions -- --ignored` with `TEST_DATABASE_URL` set. Do not set `TEST_AUTH_SCHEMA` on an existing database.
 
 ## Browser
 
@@ -51,6 +52,8 @@ npm test
 Remove-Item Env:TEST_SERVER
 ```
 
+Use the full default configuration for the browser suite. The fixture generates random ephemeral accounts and a private store under `target/`. To exercise a local HTTPS reverse proxy use the [NGINX example](nginx.conf) with a localhost certificate, a spare loopback TLS port and the normal backend port. Set `TEST_PROXY_PORT` to the TLS port. Only this test mode permits the local self-signed certificate. The [journey tests](../tests/browser/auth.spec.js) cover HTMX, React, native forms, rotation, CSRF, ownership, real socket closure, uploads, downloads, lazy loading, logout and denied history restoration.
+
 The suite counts full document requests while moving from a Persian article to both workspaces and back. It exercises Back, Forward, multi-entry history jumps, deep links, refresh, failed requests, delayed imports, keyboard activation, native API clicks and links that must bypass HTMX. It checks that hovering or focusing a workspace link makes no destination requests. Other checks cover metadata inheritance, independent titles for slugs, obsolete tags, RTL, LTR, browser-default attributes and public pages without JavaScript.
 
 The live tests open two tabs in one browser context and a third tab in an independent context. They compare live prices, mutate each session separately, reload and verify socket shutdown on navigation. Vite's own development connection is excluded. An intentionally intercepted HTTP 503 in the failure scenario may appear in the Vite log. Traces from failures stay under the ignored `test-results/` directory.
@@ -67,6 +70,7 @@ To verify a deployed binary, start with the executable alone in a new directory.
 
 - Run `npm audit`, `cargo tree --locked -e normal` and `cargo audit` with RustSec's cargo-audit installed. Confirm that only the PostgreSQL driver is compiled.
 - Run `npm run build:frontend` to inspect chunk boundaries. Confirm the plain SSR entry has no eager React import and the React Router chunk stays in the workspaces.
+- Run `node scripts/bench-auth.mjs` after packaging to measure public traffic with authentication off and on, login cost and protected requests on a temporary process.
 - Run `npm run build` then `npm run bench`. The benchmark makes real requests to a temporary copy of the binary. It also checks three shared prices across 128 simultaneous Chrome WebSockets. The [report](performance.md) describes the workload and caveats.
 - For a port change, edit `config.json` in a clean checkout, then rerun the suite with `TEST_SERVER` set to `npm run dev`, `npm start` and the newly packaged executable. The Playwright base address follows the configured port.
 - The [release workflow](../.github/workflows/ubuntu-release.yml) verifies the actual Linux download. Check the workflow result and asset hashes for each tag.

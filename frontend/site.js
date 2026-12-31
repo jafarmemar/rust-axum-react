@@ -1,6 +1,6 @@
 import htmx from 'htmx.org'
-import { rememberScroll, enterPage } from './scroll.js'
-import { applyHead } from './head.js'
+import { rememberScroll, enterPage } from './lib/scroll.js'
+import { applyHead } from './lib/head.js'
 import { mountIslands, disposeIsland } from './islands/index.js'
 
 const main = document.querySelector('#content')
@@ -9,6 +9,9 @@ let currentPage
 let restoring
 let routerEntry
 const feeds = new WeakMap()
+window.addEventListener('strata:logout', () => {
+  htmx.ajax('GET', '/', { source: main, target: main, push: 'true' }).catch(() => location.replace('/'))
+})
 function layout() {
   return main.querySelector('[data-layout]')?.dataset.layout
 }
@@ -25,7 +28,7 @@ function syncPage() {
   }
   mountIslands(main)
   for (const feed of page.querySelectorAll('[data-feed]')) {
-    import('./feed.js').then(({ mountFeed }) => {
+    import('./lib/feed.js').then(({ mountFeed }) => {
       if (feed.isConnected && !feeds.has(feed)) feeds.set(feed, mountFeed(feed, htmx))
     }).catch(() => { /* The pagination anchors still work. */ })
   }
@@ -53,6 +56,12 @@ document.addEventListener('htmx:beforeCleanupElement', event => {
   feeds.get(event.target)?.()
   if (event.target instanceof HTMLElement) disposeIsland(event.target)
 })
+document.addEventListener('htmx:configRequest', event => {
+  const form = event.detail.elt
+  if (form.matches('[data-auth-form]') && event.detail.verb === 'post') {
+    event.detail.headers['X-CSRF-Token'] = form.elements.csrf.value
+  }
+})
 document.addEventListener('htmx:beforeRequest', event => {
   if (event.target !== main) return
   restoring?.abort()
@@ -73,7 +82,7 @@ function restoreRouterEntry() {
 }
 document.addEventListener('htmx:beforeSwap', event => {
   const info = event.detail
-  if (info.elt !== main) return
+  if (info.elt !== main && !info.elt.matches('[data-auth-form]')) return
   if (info.xhr.getResponseHeader('X-HTML-Error') === 'true') {
     info.shouldSwap = true
     info.isError = false
@@ -125,6 +134,10 @@ document.addEventListener('htmx:historyCacheMiss', event => {
 })
 document.addEventListener('htmx:historyCacheMissLoad', event => {
   const { xhr } = event.detail
+  const destination = new URL(xhr.responseURL)
+  if (destination.origin === location.origin && destination.pathname === '/login') {
+    history.replaceState(history.state, '', destination)
+  }
   if (xhr.getResponseHeader('HX-Retarget') === '#products-outlet') {
     event.detail.historyElt = main.querySelector('#products-outlet') ?? main
   }

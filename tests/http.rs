@@ -1,9 +1,14 @@
+#![cfg(bundled_html)]
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::{HeaderMap, Request, StatusCode},
 };
 use rust_axum_react::{app::App, framework::config::Config, router};
+use rust_axum_react::{
+    app::access::ROLES,
+    framework::auth::{Auth, User, hash_password, random},
+};
 use tower::ServiceExt;
 
 fn app(demo_writes: bool) -> Router {
@@ -187,8 +192,21 @@ async fn dynamic_full_fragment_and_history_are_separate() {
     .await;
     assert_eq!(restored.1["x-cache"], "HIT");
     assert_eq!(restored.2, full.2);
+    let bind: std::net::SocketAddr = "127.0.0.1:3100".parse().unwrap();
+    let app_state = App::configured(
+        Config {
+            bind,
+            vite: None,
+            demo_writes: false,
+        },
+        None,
+        None,
+        None,
+        Default::default(),
+    );
+    let proxy_server = router(app_state).layer(axum::Extension(axum::extract::ConnectInfo(bind)));
     let proxy = get(
-        &server,
+        &proxy_server,
         PRODUCT,
         &[("host", "site.example"), ("x-forwarded-proto", "https")],
     )
@@ -278,11 +296,35 @@ async fn dynamic_titles_do_not_change_headings_or_api_fields() {
 
 #[tokio::test]
 async fn independent_shells_only_match_their_own_prefixes() {
-    let server = app(false);
+    let bind: std::net::SocketAddr = "127.0.0.1:3100".parse().unwrap();
+    let password = random().unwrap();
+    let users = vec![User {
+        username: "test".into(),
+        roles: vec!["Admin".into()],
+        password_hash: hash_password(&password).unwrap(),
+    }];
+    let auth = Auth::new(None, ROLES, users, 3600).unwrap();
+    let token = auth
+        .login(bind.ip(), "test".into(), password, None)
+        .await
+        .unwrap();
+    let cookie = format!("strata_session={token}");
+    let server = router(App::configured(
+        Config {
+            bind,
+            vite: None,
+            demo_writes: false,
+        },
+        None,
+        None,
+        Some(auth),
+        Default::default(),
+    ));
     for base in ["/admin", "/account"] {
         for rest in ["", "/", "/settings", "/catalogue", "/files"] {
             let path = format!("{base}{rest}");
-            let response = get(&server, &path, &[]).await;
+            assert_eq!(get(&server, &path, &[]).await.0, 303);
+            let response = get(&server, &path, &[("cookie", &cookie)]).await;
             assert_eq!(response.0, 200);
             assert!(response.text().contains(&format!(r#"data-base="{base}""#)));
             assert!(response.text().contains("<!doctype html>"));
@@ -291,7 +333,12 @@ async fn independent_shells_only_match_their_own_prefixes() {
                     .text()
                     .contains(r#"name="robots" content="noindex""#)
             );
-            let fragment = get(&server, &path, HX).await;
+            let fragment = get(
+                &server,
+                &path,
+                &[("cookie", &cookie), ("hx-request", "true")],
+            )
+            .await;
             assert_eq!(fragment.0, 200);
             assert!(fragment.text().contains(&format!(r#"data-base="{base}""#)));
             assert!(
@@ -305,6 +352,7 @@ async fn independent_shells_only_match_their_own_prefixes() {
                 &server,
                 &path,
                 &[
+                    ("cookie", &cookie),
                     ("hx-request", "true"),
                     ("hx-history-restore-request", "true"),
                 ],
@@ -463,5 +511,141 @@ async fn hashed_assets_support_compression_and_validation() {
         .await;
         assert_eq!(again.0, 304);
         assert!(again.2.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn independent_routes_without_a_database() {
+    use rust_axum_react::framework::config::Routes;
+    let bind = "127.0.0.1:3100".parse().unwrap();
+    for bits in 1..16 {
+        let routes = Routes {
+            api: bits & 1 != 0,
+            web_sockets: bits & 2 != 0,
+            html: bits & 4 != 0,
+        };
+        let signed = bits & 8 != 0;
+        let auth = signed.then(|| Auth::new(None, ROLES, vec![], 600).unwrap());
+        let service = router(App::configured(
+            Config {
+                bind,
+                vite: None,
+                demo_writes: false,
+            },
+            None,
+            None,
+            auth,
+            routes,
+        ));
+        for (path, enabled, status) in [
+            ("/", routes.html, 200),
+            ("/favicon.svg", routes.html, 200),
+            ("/live", routes.html && routes.web_sockets, 200),
+            ("/workspace", routes.html && routes.api, 200),
+            ("/profile", routes.html && signed, 303),
+            ("/login", routes.html && signed, 200),
+            ("/admin", routes.html && routes.api && signed, 303),
+            ("/api/products", routes.api, 200),
+            ("/api/auth/me", routes.api && signed, 401),
+            ("/api/admin/users", routes.api && signed, 401),
+            ("/ws", routes.web_sockets, 400),
+            ("/ws/account", routes.web_sockets && signed, 400),
+        ] {
+            let response = get(&service, path, &[]).await;
+            assert_eq!(
+                response.0,
+                if enabled { status } else { 404 },
+                "mask {bits} at {path}"
+            );
+            if !routes.html {
+                assert!(!response.text().contains("<html"));
+            }
+            if path == "/" && routes.html {
+                assert_eq!(
+                    response.text().contains("href=\"/live\""),
+                    routes.web_sockets
+                );
+                assert_eq!(
+                    response.text().contains("href=\"/admin\""),
+                    routes.api && signed
+                );
+                assert_eq!(
+                    response.text().contains("href=\"/api/products\""),
+                    routes.api
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn forwarding_requires_a_trusted_peer_and_unambiguous_values() {
+    let bind: std::net::SocketAddr = "127.0.0.1:3100".parse().unwrap();
+    let service = router(App::configured(
+        Config {
+            bind,
+            vite: None,
+            demo_writes: false,
+        },
+        None,
+        None,
+        None,
+        Default::default(),
+    ));
+    let proxy = [(
+        "forwarded",
+        r#"for="[2001:db8::1]";proto=https;host="site.example""#,
+    )];
+    assert!(
+        get(&service, "/", &proxy)
+            .await
+            .text()
+            .contains("http://127.0.0.1:3100/")
+    );
+    let remote = service
+        .clone()
+        .layer(axum::Extension(axum::extract::ConnectInfo(
+            "192.0.2.31:48001".parse::<std::net::SocketAddr>().unwrap(),
+        )));
+    let spoof = get(
+        &remote,
+        "/live",
+        &[
+            ("x-forwarded-proto", "https"),
+            ("x-forwarded-host", "elsewhere.example"),
+        ],
+    )
+    .await;
+    assert_eq!(spoof.0, 200);
+    assert!(!spoof.1["set-cookie"].to_str().unwrap().contains("Secure"));
+    assert!(spoof.text().contains("http://127.0.0.1:3100/live"));
+    let trusted = service.layer(axum::Extension(axum::extract::ConnectInfo(bind)));
+    let tunnel = [
+        ("host", "site.example"),
+        ("x-forwarded-proto", "https"),
+        ("x-forwarded-for", "198.51.100.45, 192.0.2.1"),
+        ("cf-connecting-ip", "192.0.2.1"),
+    ];
+    let page = get(&trusted, "/live", &tunnel).await;
+    assert_eq!(page.0, 200);
+    assert!(page.text().contains("https://site.example/live"));
+    assert!(page.1["set-cookie"].to_str().unwrap().contains("Secure"));
+    assert!(
+        get(&trusted, "/", &proxy)
+            .await
+            .text()
+            .contains("https://site.example/")
+    );
+    for headers in [
+        vec![("host", "evil.example")],
+        vec![("x-forwarded-host", "evil.example")],
+        vec![("x-forwarded-proto", "https,http")],
+        vec![("forwarded", "proto=http"), ("x-forwarded-proto", "https")],
+        vec![("x-real-ip", "127.0.0.1"), ("x-forwarded-for", "192.0.2.1")],
+        vec![("host", "site.example"), ("host", "site.example")],
+    ] {
+        let result = get(&trusted, "/", &headers).await;
+        assert_eq!(result.0, 400);
+        assert!(!result.text().contains("evil.example"));
     }
 }

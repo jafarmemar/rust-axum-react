@@ -16,7 +16,7 @@ Use a secret provider or a private process environment for real credentials. Do 
 
 The pool caps connections at eight, with three seconds for acquisition, a 64-statement cache per connection and a PostgreSQL statement timeout of four seconds. Tune against the number of application processes and the server connection budget.
 
-`src/app/repository.rs` demonstrates a schema-free public setting. The optional PostgreSQL value `strata.label` is read with `current_setting`. Missing or empty values fall back to the sample label. This value is public, limited to 60 characters and escaped for HTML. No table is required. The demonstration catalogue remains virtual.
+`src/app/repository.rs` demonstrates a schema-free public setting. The optional PostgreSQL value `strata.label` is read with `current_setting`. Missing or empty values fall back to the sample label. This value is public, limited to 60 characters and escaped for HTML. No table is required for public settings. For login with PostgreSQL apply the [auth schema](auth.md#postgresql) or disable authentication. The demonstration catalogue remains virtual.
 
 ```rust
 sqlx::query_scalar("SELECT left(COALESCE(NULLIF(current_setting($1, true), ''), $2), 60)")

@@ -1,0 +1,12 @@
+<section class="wrap detail" hx-history="false">
+  <div class="eyebrow">Signed in</div>
+  <h1 class="break-all">{{ user.username }}</h1>
+  <div class="my-7 flex flex-wrap gap-3">
+    {% if api && user.allows("account.access") %}<a class="button" href="/account">My account</a>{% endif %}
+    {% if api && user.allows("admin.access") %}<a class="button secondary" href="/admin">Admin panel</a>{% endif %}
+    <form action="/logout" method="post" hx-post="/logout" hx-target="#content" hx-push-url="true" hx-swap="innerHTML" data-auth-form>
+      <input type="hidden" name="csrf" value="{{ user.csrf }}">
+      <button class="button secondary">Sign out</button>
+    </form>
+  </div>
+</section>

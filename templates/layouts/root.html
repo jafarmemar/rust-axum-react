@@ -13,7 +13,7 @@
   <a class="skip" href="#content">Skip to content</a>
   {% block header %}{% endblock %}
   <div id="navigation-error" class="bg-orange-50 p-3.5 text-center text-orange-900" role="alert" hidden>Could not open this page. Check the link or try again.</div>
-  <main id="content" tabindex="-1" hx-history-elt hx-sync="this:replace" hx-swap="innerHTML show:window:top">
+  <main id="content" tabindex="-1" hx-history-elt hx-sync="this:replace" hx-swap="innerHTML">
 {% endif %}
   {% block page %}{% endblock %}
 {% if !doc.view.partial && !(doc.view.product_slot && doc.section == "products") %}

@@ -1,4 +1,9 @@
 {
+  "host": "127.0.0.1",
+  "html": true,
+  "api": true,
+  "authentication": true,
+  "webSockets": true,
   "port": 3000,
   "workerThreads": 0,
   "vitePort": 5173,

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './signed-in.js'
 
 test('same-family swaps and history retain the note, header, scroll and metadata', async ({ page }) => {
   await page.goto('/products')

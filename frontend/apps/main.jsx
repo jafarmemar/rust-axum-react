@@ -1,33 +1,16 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, NavLink, Route, Routes, Link, Outlet, useLocation, useNavigationType } from 'react-router'
 import { Counter } from '../components/Counter.jsx'
-import { applyHead } from '../head.js'
-import { rememberScroll, enterPage } from '../scroll.js'
+import Settings from './pages/Settings.jsx'
+import { applyHead } from '../lib/head.js'
+import { rememberScroll, enterPage } from '../lib/scroll.js'
 
-const Catalogue = lazy(() => import('./Catalogue.jsx'))
-const Files = lazy(() => import('./Files.jsx'))
+const Catalogue = lazy(() => import('./pages/Catalogue.jsx'))
+const Files = lazy(() => import('./pages/Files.jsx'))
+const Session = lazy(() => import('../components/Session.jsx'))
 
-function Settings() {
-  const [label, setLabel] = useState('')
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    fetch('/api/settings', { signal: controller.signal }).then(async response => {
-      if (!response.ok) throw Error('Settings unavailable')
-      const data = await response.json()
-      if (typeof data.label !== 'string') throw Error('Invalid label')
-      if (!controller.signal.aborted) setLabel(data.label)
-    }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
-    return () => controller.abort()
-  }, [])
-  if (failed) return <p role="alert">Could not load settings. Reload to retry.</p>
-  if (!label) return <p role="status">Loading settings…</p>
-  return <section><h2>Site settings</h2><p>Product label · {label}</p>
-    <p>Loaded from <code>/api/settings</code></p></section>
-}
-
-function Workspace({ admin, defaults }) {
+function Workspace({ admin, defaults, account }) {
   const [compact, setCompact] = useState(false)
   const route = useLocation()
   const action = useNavigationType()
@@ -60,7 +43,11 @@ function Workspace({ admin, defaults }) {
     <div className={compact ? 'panel p-4' : 'panel'}>
       <Suspense fallback={<p role="status">Loading…</p>}><Outlet /></Suspense>
     </div>
-    <a className="text-link" href={`/${other}`}>Switch to {other} ↗</a>
+    {account && <div className="flex flex-wrap items-center justify-between gap-4">
+      {account.permissions.includes(other + '.access') &&
+        <a className="text-link" href={`/${other}`}>Switch to {other} ↗</a>}
+      <Suspense fallback={null}><Session account={account} admin={admin} /></Suspense>
+    </div>}
   </div>
 }
 
@@ -76,9 +63,10 @@ export function mount(host) {
   const defaults = JSON.parse(host.closest('[data-page]').dataset.head)
   const root = createRoot(host)
   const admin = base === '/admin'
+  const account = JSON.parse(host.dataset.account)
   root.render(<BrowserRouter basename={base}>
     <Routes>
-      <Route element={<Workspace admin={admin} defaults={defaults} />}>
+      <Route element={<Workspace admin={admin} defaults={defaults} account={account} />}>
         <Route index element={<section><h2>{admin ? 'Stock preview' : 'Saved quantity'}</h2>
           <p>Try the same counter used on the product page. Changes stay in this view.</p>
           <Counter initial={admin ? 3 : 1} /></section>} />

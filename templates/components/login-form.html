@@ -1,0 +1,12 @@
+<form class="panel grid gap-5" action="/login" method="post" hx-post="/login" hx-target="#content"
+      hx-push-url="true" hx-swap="innerHTML" data-auth-form>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label class="grid gap-2 text-sm font-bold">Username
+    <input class="rounded-lg border border-line p-3 font-medium" name="username" autocomplete="username" maxlength="64" required>
+  </label>
+  <label class="grid gap-2 text-sm font-bold">Password
+    <input class="rounded-lg border border-line p-3 font-medium" name="password" type="password" autocomplete="current-password" required>
+  </label>
+  <button class="button" type="submit">Sign in {% include "components/arrow.html" %}</button>
+</form>

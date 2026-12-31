@@ -1,6 +1,9 @@
+#[cfg(bundled_html)]
 use axum::{body::Body, http::Request};
 use futures_util::{SinkExt, StreamExt};
-use rust_axum_react::{app::App, framework::config::Config, router, serve};
+#[cfg(bundled_html)]
+use rust_axum_react::router;
+use rust_axum_react::{app::App, framework::config::Config, serve};
 use tokio::{
     net::TcpListener,
     sync::oneshot,
@@ -10,6 +13,7 @@ use tokio_tungstenite::{
     connect_async,
     tungstenite::{Error, Message, client::IntoClientRequest, protocol::frame::coding::CloseCode},
 };
+#[cfg(bundled_html)]
 use tower::ServiceExt;
 
 #[tokio::test]
@@ -78,20 +82,26 @@ async fn origin_echo_limits_and_shutdown() {
     assert!(connect().await.is_err());
 }
 
+#[cfg(bundled_html)]
 #[tokio::test]
 async fn public_broadcast_and_private_session_boundaries() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let bind = listener.local_addr().unwrap();
-    let app = App::new(
+
+    let app = App::configured(
         Config {
             bind,
             vite: None,
             demo_writes: false,
         },
         None,
+        None,
+        None,
+        Default::default(),
     );
     let issue = async || {
         let request = Request::get("/live")
+            .extension(axum::extract::ConnectInfo(bind))
             .header("host", bind.to_string())
             .header("hx-request", "true")
             .header("x-forwarded-proto", "https")
@@ -165,4 +175,98 @@ async fn public_broadcast_and_private_session_boundaries() {
         .unwrap()
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn authenticated_upgrade_requires_a_grant_and_ends_on_expiry() {
+    use axum::http::StatusCode;
+    use rust_axum_react::{
+        app::access::ROLES,
+        framework::{
+            auth::{Auth, User, hash_password, random},
+            config::Routes,
+        },
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let bind = listener.local_addr().unwrap();
+    let password = random().unwrap();
+    let auth = Auth::new(
+        None,
+        ROLES,
+        vec![User {
+            username: "test".into(),
+            password_hash: hash_password(&password).unwrap(),
+            roles: vec![],
+        }],
+        2,
+    )
+    .unwrap();
+    let app = App::configured(
+        Config {
+            bind,
+            vite: None,
+            demo_writes: false,
+        },
+        None,
+        None,
+        Some(auth),
+        Routes {
+            html: false,
+            api: false,
+            web_sockets: true,
+        },
+    );
+    let (stop, signal) = oneshot::channel();
+    let server = tokio::spawn(serve(listener, app.clone(), async move {
+        signal.await.unwrap()
+    }));
+    let auth = app.auth.as_ref().unwrap();
+    let connect = |token: &str, origin: &str| {
+        let mut req = format!("ws://{bind}/ws/account")
+            .into_client_request()
+            .unwrap();
+        req.headers_mut().insert("origin", origin.parse().unwrap());
+        req.headers_mut()
+            .insert("cookie", format!("strata_session={token}").parse().unwrap());
+        connect_async(req)
+    };
+    let origin = format!("http://{bind}");
+    assert!(matches!(connect("", &origin).await, Err(Error::Http(r)) if r.status()==401));
+    let token = auth
+        .login(bind.ip(), "test".into(), password, None)
+        .await
+        .unwrap();
+    assert!(
+        matches!(connect(&token, "https://other.invalid").await,Err(Error::Http(r)) if r.status()==403)
+    );
+    assert!(matches!(connect(&token,&origin).await,Err(Error::Http(r)) if r.status()==403));
+    auth.set_roles(1, vec!["Customer".into()]).await.unwrap();
+    let (mut client, _) = connect(&token, &origin).await.unwrap();
+    assert_eq!(
+        client.next().await.unwrap().unwrap(),
+        Message::text(r#"{"username":"test"}"#)
+    );
+    let closed = timeout(Duration::from_secs(4), client.next())
+        .await
+        .unwrap();
+    assert!(matches!(closed,Some(Ok(Message::Close(Some(frame)))) if frame.code==CloseCode::Away));
+    assert_eq!(
+        auth.resolve(&token).await.err(),
+        Some(StatusCode::UNAUTHORIZED)
+    );
+    assert!(matches!(connect(&token,&origin).await,Err(Error::Http(r)) if r.status()==401));
+    for _ in 0..10 {
+        assert_eq!(
+            auth.login(bind.ip(), String::new(), String::new(), None)
+                .await,
+            Err(StatusCode::UNAUTHORIZED)
+        );
+    }
+    assert_eq!(
+        auth.login(bind.ip(), String::new(), String::new(), None)
+            .await,
+        Err(StatusCode::TOO_MANY_REQUESTS)
+    );
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
 }

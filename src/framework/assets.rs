@@ -1,7 +1,9 @@
 use axum::{
+    Router,
     extract::Path,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
+    routing::get,
 };
 
 struct Asset {
@@ -93,4 +95,37 @@ pub async fn serve(Path(name): Path<String>, headers: HeaderMap) -> Response {
         h.insert(header::CONTENT_ENCODING, "gzip".parse().unwrap());
     }
     response
+}
+
+pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
+    Router::new()
+        .route("/assets/{name}", get(serve))
+        .route(
+            "/images/stack.svg",
+            get(|| async {
+                (
+                    [
+                        ("content-type", "image/svg+xml"),
+                        ("cache-control", "public, max-age=86400"),
+                    ],
+                    include_bytes!("../../frontend/styles/stack.svg").as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/frontend-notices.txt",
+            get(|| async { include_str!(concat!(env!("OUT_DIR"), "/frontend-notices.txt")) }),
+        )
+        .route(
+            "/favicon.svg",
+            get(|| async {
+                (
+                    [
+                        ("content-type", "image/svg+xml"),
+                        ("cache-control", "public, max-age=3600"),
+                    ],
+                    include_str!("../../frontend/favicon.svg"),
+                )
+            }),
+        )
 }

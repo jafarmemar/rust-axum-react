@@ -14,20 +14,22 @@ const MAX_SESSIONS: usize = 1024;
 const SESSION_TTL: Duration = Duration::from_secs(3600);
 
 #[derive(Clone)]
-pub(super) struct Session {
+pub(crate) struct Session {
     pub quantity: watch::Sender<u32>,
     pub expires: Instant,
 }
 
 pub(crate) struct Live {
+    pub(crate) sockets: std::sync::Arc<tokio::sync::Semaphore>,
     sessions: Mutex<HashMap<String, Session>>,
     price: watch::Sender<Utf8Bytes>,
     wake: Notify,
 }
 
 impl Live {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
+            sockets: std::sync::Arc::new(tokio::sync::Semaphore::new(super::MAX_SOCKETS as usize)),
             sessions: Mutex::new(HashMap::new()),
             price: watch::channel("12500".into()).0,
             wake: Notify::new(),
@@ -75,13 +77,13 @@ impl Live {
             .cloned()
     }
 
-    pub(super) fn cookie(
+    pub(crate) fn start(
         &self,
         headers: &HeaderMap,
         https: bool,
-    ) -> Result<Option<HeaderValue>, StatusCode> {
-        if self.session(headers).is_some() {
-            return Ok(None);
+    ) -> Result<(Session, Option<HeaderValue>), StatusCode> {
+        if let Some(session) = self.session(headers) {
+            return Ok((session, None));
         }
 
         let mut bytes = [0; 16];
@@ -107,13 +109,11 @@ impl Live {
                 .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
             sessions.remove(&oldest);
         }
-        sessions.insert(
-            token,
-            Session {
-                quantity: watch::channel(1).0,
-                expires: Instant::now() + SESSION_TTL,
-            },
-        );
-        Ok(Some(header))
+        let session = Session {
+            quantity: watch::channel(1).0,
+            expires: Instant::now() + SESSION_TTL,
+        };
+        sessions.insert(token, session.clone());
+        Ok((session, Some(header)))
     }
 }

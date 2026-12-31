@@ -53,13 +53,35 @@ jobs:
           curl -fsS -H 'HX-Request: true' "$url/blog/fa" -o partial.html
           grep -q 'fa-IR' partial.html
           if grep -q '<html' partial.html; then exit 1; fi
-          curl -fsS "$url/account/settings" | grep 'data-base="/account"'
-          curl -fsS -H 'HX-Request: true' "$url/admin/settings" -o workspace.html
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/account/settings")" = 303
+          curl -fsS -H 'HX-Request: true' "$url/workspace/settings" -o workspace.html
           grep -q 'data-island="workspace"' workspace.html
           if grep -Eq '<html|<script' workspace.html; then exit 1; fi
           curl -fsS "$url/products/module-42" | grep -q '<title>Module 42 specifications · Strata</title>'
           curl -fsS -H 'HX-Request: true' "$url/live" -o live.html
           grep -q 'data-island="live"' live.html
+          kill -TERM "$pid"
+          wait "$pid"
+          trap - EXIT
+      - name: Authenticate and revoke an API-only session
+        run: |
+          set -euo pipefail
+          umask 077
+          password=$(openssl rand -hex 24)
+          hash=$(printf '%s' "$password" | env -i "./$FILE" --hash-password)
+          users=$(jq -cn --arg hash "$hash" '[{username:"test",passwordHash:$hash,roles:["Admin"]}]')
+          echo '{"port":38410,"html":false,"webSockets":false}' > config.json
+          env -i AUTH_USERS="$users" "./$FILE" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          url=http://127.0.0.1:38410
+          csrf=$(curl -fsS --retry 5 --retry-connrefused -c jar "$url/api/auth/csrf" | jq -er .csrf)
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/")" = 404
+          csrf=$(jq -cn --arg password "$password" '{username:"test",password:$password}' |
+            curl -fsS -c jar -b jar -H "Origin: $url" -H "X-CSRF-Token: $csrf" --json @- "$url/api/auth/login" | jq -er .csrf)
+          curl -fsS -b jar "$url/api/admin/users" | jq -e '.[0][1] == "test"'
+          curl -fsS -b jar -X POST -H "Origin: $url" -H "X-CSRF-Token: $csrf" "$url/api/auth/logout"
+          test "$(curl -sS -b jar -o /dev/null -w '%{http_code}' "$url/api/auth/me")" = 401
           kill -TERM "$pid"
           wait "$pid"
           trap - EXIT

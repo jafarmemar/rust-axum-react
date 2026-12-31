@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Image } from '../components/Image.jsx'
-import { recoverScroll } from '../scroll.js'
+import { Image } from '../../components/Image.jsx'
+import { recoverScroll } from '../../lib/scroll.js'
 
 export default function Catalogue() {
   const [query] = useSearchParams()

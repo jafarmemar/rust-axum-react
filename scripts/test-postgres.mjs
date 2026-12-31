@@ -22,11 +22,12 @@ try {
   writeFileSync(pwfile, password + '\n', { mode: 0o600 })
   execFileSync('initdb', ['-D', data, '-U', 'testdb', '-A', 'scram-sha-256', '--pwfile=' + pwfile, '-E', 'UTF8', '--locale=C'], options)
   unlinkSync(pwfile)
-  execFileSync('pg_ctl', ['-D', data, '-l', join(dir, 'server.log'), '-o', `-h 127.0.0.1 -p ${port}`, '-w', 'start'], options)
+  const stats = process.env.TEST_QUERY_COUNTS === '1' ? ' -c shared_preload_libraries=pg_stat_statements' : ''
+  execFileSync('pg_ctl', ['-D', data, '-l', join(dir, 'server.log'), '-o', `-h 127.0.0.1 -p ${port}${stats}`, '-w', 'start'], options)
   running = true
   const url = `postgres://testdb:${password}@127.0.0.1:${port}/postgres?sslmode=disable`
-  execFileSync('cargo', ['test', '--locked', '--test', 'database', '--', '--ignored'],
-    { ...options, env: { ...process.env, TEST_DATABASE_URL: url } })
+  execFileSync('cargo', ['test', '--locked', '--test', 'database', '--', '--ignored', '--nocapture'],
+    { ...options, env: { ...process.env, TEST_DATABASE_URL: url, TEST_AUTH_SCHEMA: '1' } })
 } finally {
   if (running) execFileSync('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop'], options)
   if (dirname(realpathSync(dir)) === root && realpathSync(dir) === dir) rmSync(dir, { recursive: true })

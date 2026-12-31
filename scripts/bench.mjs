@@ -165,7 +165,7 @@ async function browserProfile() {
   try {
     console.log('Chrome', browser.version())
     let page
-    for (const path of ['/', '/admin', '/products/example-product']) {
+    for (const path of ['/', '/workspace', '/products/example-product']) {
       if (page) await page.close()
       page = await browser.newPage()
       await page.goto(origin + path)
@@ -212,7 +212,7 @@ try {
             `Get-Process -Id ${child.pid} | Format-List CPU, PeakWorkingSet64, WorkingSet64`], { windowsHide: true })
           console.log(stdout)
         }
-        await browserProfile()
+        if (process.env.BENCH_HTTP_ONLY !== '1') await browserProfile()
       }
     } finally { await stop(child) }
   }

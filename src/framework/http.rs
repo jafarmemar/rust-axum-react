@@ -1,8 +1,10 @@
+#[cfg(bundled_html)]
 use super::{
     head::Head,
     rendering::{Meta, PageTemplate, Site, View},
 };
 use crate::app::State;
+#[cfg(bundled_html)]
 use askama::Template;
 use axum::{
     Json,
@@ -11,7 +13,6 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use std::time::Instant;
 
 pub fn csp(vite: Option<u16>) -> HeaderValue {
     let mut value = String::from(
@@ -24,7 +25,7 @@ pub fn csp(vite: Option<u16>) -> HeaderValue {
     value.parse().unwrap()
 }
 
-// Only exposed on loopback. A reverse proxy must overwrite Host and X-Forwarded-Proto.
+// The outer policy validates the authority and removes untrusted proxy input.
 pub fn request_origin(headers: &HeaderMap) -> Result<String, StatusCode> {
     let bad = StatusCode::BAD_REQUEST;
     let host = headers
@@ -58,14 +59,16 @@ pub fn same_origin(headers: &HeaderMap) -> bool {
         (Some(origin), None, Ok(expected)) if origin.as_bytes() == expected.as_bytes())
 }
 
+#[cfg(bundled_html)]
 #[derive(Template)]
-#[template(path = "pages/missing.html")]
+#[template(path = "errors/status.html")]
 struct ErrorPage {
     code: u16,
     reason: &'static str,
     message: &'static str,
 }
 
+#[cfg(bundled_html)]
 impl PageTemplate for ErrorPage {
     const HEAD: Head<'static> = Head {
         names: &[
@@ -76,6 +79,7 @@ impl PageTemplate for ErrorPage {
     };
 }
 
+#[cfg(bundled_html)]
 fn html_error(site: &Site, view: View, status: StatusCode) -> Response {
     let reason = if status == StatusCode::NOT_FOUND {
         "Page not found"
@@ -118,16 +122,26 @@ fn html_error(site: &Site, view: View, status: StatusCode) -> Response {
     response
 }
 
-pub async fn policy(Shared(app): Shared<State>, req: Request, next: Next) -> Response {
-    let start = Instant::now();
+pub async fn policy(Shared(app): Shared<State>, mut req: Request, next: Next) -> Response {
+    let remote = app.proxy.normalize(&mut req);
+    if let Ok(ip) = remote
+        && app.auth.is_some()
+        && req.method() == "POST"
+    {
+        req.extensions_mut().insert(ip);
+    }
+    let accepted = remote.is_ok();
     let route = req.extensions().get::<MatchedPath>().cloned();
     let path = req.uri().path();
     let api = path == "/api" || path.starts_with("/api/");
-    let html = !api
+    #[cfg(bundled_html)]
+    let html = app.routes.html
+        && !api
         && !matches!(
             path.split('/').nth(1),
             Some("ws" | "assets" | "images" | "favicon.svg" | "frontend-notices.txt")
         );
+    #[cfg(bundled_html)]
     let context = html.then(|| {
         let headers = req.headers();
         let partial = headers.get("hx-request").is_some_and(|v| v == "true")
@@ -135,28 +149,43 @@ pub async fn policy(Shared(app): Shared<State>, req: Request, next: Next) -> Res
                 .get("hx-history-restore-request")
                 .is_some_and(|v| v == "true");
         (
-            headers.get(header::HOST).cloned(),
-            headers.get("x-forwarded-proto").cloned(),
+            headers.get(header::HOST).filter(|_| accepted).cloned(),
+            headers
+                .get("x-forwarded-proto")
+                .filter(|_| accepted)
+                .cloned(),
             partial,
         )
     });
     let method = req.method().clone();
-    let mut response = next.run(req).await;
+    let mut response = if accepted {
+        next.run(req).await
+    } else {
+        StatusCode::BAD_REQUEST.into_response()
+    };
     let status = response.status();
     if status.is_server_error() {
         tracing::error!(?route, %method, %status, "request failed");
-    } else {
-        tracing::debug!(?route, %method, %status, elapsed_us = start.elapsed().as_micros(), "request");
     }
     if status.is_client_error() || status.is_server_error() {
-        let original = response;
+        let mut original = response;
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            original
+                .headers_mut()
+                .entry(header::RETRY_AFTER)
+                .or_insert(HeaderValue::from_static("60"));
+        }
         response = if api {
             Json(serde_json::json!({
                 "error": status.canonical_reason().unwrap_or("Request failed"),
                 "status": status.as_u16()
             }))
             .into_response()
-        } else if let Some((host, scheme, partial)) = context {
+        } else {
+            status.into_response()
+        };
+        #[cfg(bundled_html)]
+        if let (Some(site), Some((host, scheme, partial))) = (&app.site, context) {
             let mut headers = HeaderMap::new();
             if let Some(value) = host {
                 headers.insert(header::HOST, value);
@@ -165,8 +194,8 @@ pub async fn policy(Shared(app): Shared<State>, req: Request, next: Next) -> Res
                 headers.insert("x-forwarded-proto", value);
             }
             let origin = request_origin(&headers).unwrap_or_else(|_| app.local_origin.clone());
-            html_error(
-                &app.site,
+            response = html_error(
+                site,
                 View {
                     origin,
                     partial,
@@ -174,10 +203,8 @@ pub async fn policy(Shared(app): Shared<State>, req: Request, next: Next) -> Res
                     batch: false,
                 },
                 status,
-            )
-        } else {
-            status.into_response()
-        };
+            );
+        }
         *response.status_mut() = status;
         for key in [
             header::ALLOW,

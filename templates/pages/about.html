@@ -5,7 +5,9 @@
   <h2>Navigate with HTML</h2>
   <p>Follow a <a href="/blog/navigation">journal link</a> to swap just this region. A refresh returns a complete document at the same address.</p>
   <h2>Add interaction where it helps</h2>
-  <p>The <a href="/products/example-product">product counter</a> loads React when visible. The <a href="/account">account workspace</a> gives React Router its own part of the site.</p>
+  <p>The <a href="/products/example-product">product counter</a> loads React when visible.{% if api %} The {% if signed %}<a href="/account">account workspace</a>{% else %}<a href="/workspace">public workspace</a>{% endif %} gives React Router its own part of the site.{% endif %}</p>
+  {% if api || live %}
   <h2>Use a different transport</h2>
-  <p>Read the <a href="/api/products">JSON catalogue</a> or try a round trip with the <a href="/live">WebSocket demo</a>.</p>
+  <p>{% if api %}Read the <a href="/api/products">JSON catalogue</a>.{% endif %}{% if live %} Try a round trip with the <a href="/live">WebSocket demo</a>.{% endif %}</p>
+  {% endif %}
 </article>

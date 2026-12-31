@@ -39,11 +39,11 @@ async fn product(Path(slug): Path<String>) -> Result<Json<Product>, StatusCode> 
 
 async fn settings(Shared(app): Shared<State>) -> Result<Response, StatusCode> {
     let key = Key::new("json", "settings", "public");
-    let loaded = app
-        .catalog
+    let catalog = app.catalog()?;
+    let loaded = catalog
         .responses
         .get_or_try_init(key, || async {
-            let settings = app.catalog.settings().await?;
+            let settings = catalog.settings().await?;
             serde_json::to_vec(&*settings)
                 .map(Into::into)
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
@@ -76,6 +76,6 @@ async fn update(
     if !same_origin(&headers) || headers[header::ORIGIN] != app.local_origin {
         return Err(StatusCode::FORBIDDEN);
     }
-    app.catalog.update_demo(&input.label)?;
+    app.catalog()?.update_demo(&input.label)?;
     Ok(StatusCode::NO_CONTENT)
 }

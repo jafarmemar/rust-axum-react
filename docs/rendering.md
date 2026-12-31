@@ -4,7 +4,7 @@
 
 Create `templates/pages/contact.html` with body content only. Put reusable fragments in `templates/components/`. The home template has a macro for repeated cards. The layouts include shared head, navigation and footer components. Askama compiles these templates into the crate.
 
-Add a page type and handler in `src/app/pages.rs`. Register `.route("/contact", get(contact))`. The example uses the imports already in that module.
+Add a page type and handler in `src/app/pages.rs`. Register `.route("/contact", get(contact))`. Add `use crate::framework::head::Direction;` for the direction override.
 
 ```rust
 #[derive(Template)]
@@ -22,7 +22,7 @@ impl PageTemplate for Contact {
 }
 
 async fn contact(Shared(app): Shared<State>, view: View) -> Page {
-    view.page(&app.site, Meta {
+    view.page(app.site()?, Meta {
         path: "/contact",
         section: "contact",
         head: Head::EMPTY,
@@ -30,7 +30,7 @@ async fn contact(Shared(app): Shared<State>, view: View) -> Page {
 }
 ```
 
-For a dynamic family follow `product` or `article`. Extract `Path(slug)`, validate it, get one model, return the actual 404 view if missing and build the canonical path from the model. The same template works for newly added records. Never concatenate untrusted HTML. Askama escapes data in text and quoted attributes, including JSON props. Use `safe` only for typed subtemplates like `Document<T: Template>` content and the catalogue `Batch`.
+For a dynamic family follow [product](../src/app/pages/products.rs) or [article](../src/app/pages/blog.rs). Extract `Path(slug)`, validate it, get one model, return the actual 404 view if missing and build the canonical path from the model. The same template works for newly added records. Never concatenate untrusted HTML. Askama escapes data in text and quoted attributes, including JSON props. Use `safe` only for typed subtemplates like `Document<T: Template>` content and the catalogue `Batch`.
 
 ### Set a title per slug
 
@@ -50,7 +50,7 @@ For database-backed products, read the optional title with the existing record. 
 | --- | --- | --- |
 | Page | `Meta.head` in the handler | `/blog/fa` changes title, description, language and direction |
 | Template | `PageTemplate::HEAD` beside its Askama model | `Article` sets `en-US`, `ltr`, author and article type |
-| Site | `App::with_files` in `src/app/mod.rs` | Default title, description, robots and site name |
+| Site | `App::configured` in `src/app/mod.rs` | Default title, description, robots and site name |
 | Browser | Attribute omitted | `/` leaves both `lang` and `dir` unset |
 
 The browser handles unspecified language and direction. An absent value at a higher level inherits the lower value. `Head::EMPTY` inherits everything. A page may set only one field. Use lower-case, trusted tag keys. Values can be dynamic. The following page keeps all unrelated template values.
@@ -67,11 +67,11 @@ Head {
 
 `Direction` supports `Ltr`, `Rtl` and `Auto`. `names` becomes `<meta name="…">` and `properties` becomes `<meta property="…">`. `ResolvedHead::resolve` merges by key and derives missing Open Graph title, URL and description from the final values. Canonical URLs use the request origin and the page's `path`. Query variants that change indexable content need an intentional canonical policy and cache key.
 
-`templates/components/html.html` emits root attributes and `metadata.html` emits the fully resolved head. Charset, viewport and HTMX policy belong to the layout. Keep these out of the managed tag collection. The resolved data also travels in an escaped `data-head` attribute. `frontend/head.js` replaces managed tags with DOM calls and removes obsolete root attributes. This extra data keeps HTMX history snapshots self-contained. No per-page inline scripts are necessary.
+`templates/components/html.html` emits root attributes and `metadata.html` emits the fully resolved head. Charset, viewport and HTMX policy belong to the layout. Keep these out of the managed tag collection. The resolved data also travels in an escaped `data-head` attribute. `frontend/lib/head.js` replaces managed tags with DOM calls and removes obsolete root attributes. This extra data keeps HTMX history snapshots self-contained. No per-page inline scripts are necessary.
 
 ## Nested layouts
 
-[Askama template inheritance](https://askama.readthedocs.io/en/latest/template_syntax.html) connects `layouts/root.html` (document and persistent footer), `layouts/site.html` (header and page metadata) and `layouts/products.html` (catalogue tools and product outlet). The last layout wraps the inherited `page` block. The ordinary page model still renders only its own body.
+[Askama template inheritance](https://askama.rs/en/latest/template_syntax.html) connects `layouts/root.html` (document and persistent footer), `layouts/site.html` (header and page metadata) and `layouts/products.html` (catalogue tools and product outlet). The last layout wraps the inherited `page` block. The ordinary page model still renders only its own body.
 
 ```html
 {% extends "layouts/site.html" %}
@@ -114,7 +114,7 @@ An island module validates inputs, calls `createRoot(host)`, renders a component
 
 ## Add a workspace
 
-Register another `workspace("/team", "Team")` in `pages::routes`. It handles the exact path, trailing slash and nested paths. Update the family selection and route declarations in `frontend/apps/main.jsx`. The shared document includes a workspace heading and an isolated `#app` host. Each mounted workspace uses one browser router at the supplied basename. The shell sets `noindex` and serializes its resolved defaults. The `pages` map overrides individual route fields, including `names`, `properties`, `lang` and `dir`. React updates tags on client navigation. Deep links initially receive the family shell. Add the allowed suffixes to `workspace` in `app/pages.rs`. An unknown direct path returns 404. The client wildcard also renders a missing view. The pathless parent with `<Outlet />` in `Workspace` keeps the Compact view setting while settings, catalogue and files change below it.
+Register another `workspace("/team", "Team")` in `pages::routes` when the API is enabled. For private pages wrap the router in `access::protect`, update the return path rules and align the checks in `Session.jsx`. It handles the exact path, trailing slash and nested paths. Update the family selection and route declarations in `frontend/apps/main.jsx`. The shared document includes a workspace heading and an isolated `#app` host. Each mounted workspace uses one browser router at the supplied basename. The shell sets `noindex` and serializes its resolved defaults. The `pages` map overrides individual route fields, including `names`, `properties`, `lang` and `dir`. React updates tags on client navigation. Deep links initially receive the family shell. Add the allowed suffixes to `workspace` in `src/app/pages/workspace.rs`. An unknown direct path returns 404. The client wildcard also renders a missing view. The pathless parent with `<Outlet />` in `Workspace` keeps the Compact view setting while settings, catalogue and files change below it.
 
 ## Images and optional content
 
@@ -140,13 +140,13 @@ The JSX helper also accepts `priority`, `loading`, `srcSet`, `sizes` and a backg
 
 `/products?page=2` renders its own title, canonical, 18 items, image URLs, and real previous and next links. Page 1 canonicalizes to `/products`. Out-of-range pages return 404. These URLs work with scripts disabled. For a static article or detail page just use the image macro and omit `data-feed`.
 
-For an incremental section, use the [catalogue batch](../templates/components/catalogue.html) and the [products view](../templates/pages/products.html). Set the query size in the handler (`BATCH_SIZE`), wrap a typed batch in `<div data-feed data-max-batches="3">` and mark each group with `data-batch-page`. A real `<a rel="next" data-more="products" href="/products?page=2">Next page</a>` is both the sentinel and the fallback. The optional `feed.js` observes this link within 240 pixels. HTMX replaces just the link with the new cards and next link. The server renders only the requested batch. Errors leave a retry link. A removed section disconnects the observer and aborts its request.
+For an incremental section, use the [catalogue batch](../templates/components/catalogue.html) and the [products view](../templates/pages/products/index.html). Set the query size in the handler (`BATCH_SIZE`), wrap a typed batch in `<div data-feed data-max-batches="3">` and mark each group with `data-batch-page`. A real `<a rel="next" data-more="products" href="/products?page=2">Next page</a>` is both the sentinel and the fallback. The optional `feed.js` observes this link within 240 pixels. HTMX replaces just the link with the new cards and next link. The server renders only the requested batch. Errors leave a retry link. A removed section disconnects the observer and aborts its request.
 
 The URL and head describe the original SSR page while supplementary cards append. After three groups (54 cards) following the next link starts a new page and releases the previous DOM. Use direct links when each page jump should change history. Omit the next link at the end of the dataset.
 
 ### JSON sections
 
-`/admin/catalogue` and `/account/catalogue` lazy-load [Catalogue.jsx](../frontend/apps/Catalogue.jsx). The feed fetches `/api/products?offset=0&limit=12`. A Load more button or optional observer requests the next offset. Each group stops at three batches, then links to the next `?offset=36` group. Set the `batch` prop within the API limit of 1–50. The component shows progress, cancellation, retry and an end state. Each request owns an AbortController. Apply this same component pattern inside an island. For mutable database-backed lists prefer a stable indexed keyset cursor.
+`/workspace/catalogue`, `/admin/catalogue` and `/account/catalogue` lazy-load [Catalogue.jsx](../frontend/apps/pages/Catalogue.jsx). The feed fetches `/api/products?offset=0&limit=12`. A Load more button or optional observer requests the next offset. Each group stops at three batches, then links to the next `?offset=36` group. Set the `batch` prop within the API limit of 1–50. The component shows progress, cancellation, retry and an end state. Each request owns an AbortController. Apply this same component pattern inside an island. For mutable database-backed lists prefer a stable indexed keyset cursor.
 
 ## Styling
 

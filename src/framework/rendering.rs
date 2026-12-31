@@ -9,6 +9,8 @@ use axum::{
 };
 
 pub struct Site {
+    pub api: bool,
+    pub signed: bool,
     pub links: Links,
     pub defaults: Head<'static>,
 }
@@ -54,6 +56,8 @@ pub trait PageTemplate: Template {
 }
 
 struct Document<'a, T: Template> {
+    api: bool,
+    signed: bool,
     version: &'static str,
     links: &'a Links,
     view: &'a View,
@@ -87,6 +91,8 @@ impl View {
         let head_json =
             serde_json::to_string(&head).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         let doc = Document {
+            api: site.api,
+            signed: site.signed,
             version: env!("CARGO_PKG_VERSION"),
             view: self,
             links: &site.links,

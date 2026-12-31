@@ -1,16 +1,6 @@
 {% extends "layouts/root.html" %}
 {% block header %}
-  <header class="border-b border-line bg-white"><div class="wrap bar">
-    {% include "components/brand.html" %}
-    <nav aria-label="Main">
-      <a href="/" data-nav="home">Overview</a>
-      <a href="/products" data-nav="products">Products</a>
-      <a href="/blog/on-demand" data-nav="journal">Journal</a>
-      <a href="/about" data-nav="about">About</a>
-    </nav>
-    <a class="workspace" href="/admin">Workspace {% include "components/arrow.html" %}</a>
-    <a class="workspace back-to-site" href="/">Back to site {% include "components/arrow.html" %}</a>
-  </div></header>
+  {% include "components/header.html" %}
 {% endblock %}
 {% block page %}
   <div data-page data-head="{{ doc.head_json }}" data-section="{{ doc.section }}">

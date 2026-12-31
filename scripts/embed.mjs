@@ -15,7 +15,7 @@ const mime = {
 const bundle = await build({ mode: 'production', build: { write: false } })
 if (![config.port, config.vitePort].every(p => Number.isInteger(p) && p > 0 && p <= 65535)
     || config.port === config.vitePort) throw Error('Choose two distinct ports in config.json (1–65535)')
-const manifest = [`pub const DEFAULT_PORT: u16 = ${config.port};`]
+const manifest = []
 const assets = []
 const notices = ['react', 'react-dom', 'scheduler', 'react-router', 'htmx.org', 'tailwindcss', '@fontsource-variable/manrope']
   .map(name => {

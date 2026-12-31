@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force -Path $env:FILE_ROOT
 
 Choose a random token with at least 32 printable, non-space ASCII characters. Restart after changing the path or rotating the token. To migrate a store, stop its writer, copy the private directory preserving file IDs and permissions, change `FILE_ROOT` and restart. An empty destination starts a new store. Files have no dependency on the executable path or current working directory.
 
-Open `/admin/files` or `/account/files`. Enter the token, select one file for raw upload or several for multipart. The browser reports upload progress with XMLHttpRequest. Cancel aborts the current transfer. Save to disk uses a file picker, Fetch and a writable stream in supporting browsers on secure origins or localhost. Other clients can use an authenticated CLI. Keep the receipt IDs for later use. The form clears on unmount and never stores the token in a URL or browser storage.
+Open `/workspace/files` or, after login, `/admin/files` or `/account/files`. Enter the token, select one file for raw upload or several for multipart. The browser reports upload progress with XMLHttpRequest. Cancel aborts the current transfer. Save to disk uses a file picker, Fetch and a writable stream in supporting browsers on secure origins or localhost. Other clients can use an authenticated CLI. Keep the receipt IDs for later use. The form clears on unmount and never stores the token in a URL or browser storage.
 
 The example uses a shared operator credential. It authorizes upload, download and deletion of **any** managed ID. Never distribute it as a public application secret. A multi-user application should replace `authorize` with its own authenticated principal and check ownership for each operation. Reject untrusted file types or scan them before sharing according to the application's needs. See the [OWASP file upload guide](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
 
@@ -87,24 +87,4 @@ An exclusive temporary file protects against overwrites. Pending files stay guar
 
 ## NGINX
 
-Add a specific location to the existing [reverse proxy](deployment.md#reverse-proxy-contract). Preserve the validated public authority. See [NGINX proxy buffering](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_request_buffering) for the HTTP/1.1 requirement on chunked request bodies.
-
-```nginx
-location ^~ /api/files {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_http_version 1.1;
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header Connection "";
-    proxy_request_buffering off;
-    proxy_buffering off;
-    proxy_cache off;
-    client_max_body_size 4g;
-    client_body_timeout 30s;
-    proxy_send_timeout 60s;
-    proxy_read_timeout 3600s;
-    send_timeout 60s;
-}
-```
-
-Keep the normal body and timeout policy for other routes. Align the edge ceiling with the application limit including multipart overhead. A rejection at the proxy can have its own error body. Terminate public TLS at the proxy and avoid recording authorization headers. No proxy configuration is installed by the executable.
+Use the upload and download locations in [nginx.conf](nginx.conf) and the [proxy contract](deployment.md#reverse-proxy-contract). HTTP/1.1 and [proxy_request_buffering](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_request_buffering) allow streaming chunked bodies. Only uploads get the 4 GiB request ceiling. Only downloads disable response buffering. Keep edge limits and idle deadlines aligned. A proxy or CDN can reject a request before Axum sees it. Do not cache bearer-protected file responses.
